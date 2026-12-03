@@ -117,114 +117,80 @@ class _MainShellPageState extends State<MainShellPage> {
     super.dispose();
   }
 
-  Future<void> saveLottoNumbers(List<int> numbers) async {
+  Future<bool> saveLottoNumbers(List<int> numbers) async {
     final userId = currentUserId;
-
     if (userId == null) {
       _showComingSoonMessage('번호 저장은 로그인이 필요해요');
       _openAccountPage();
-      return;
+      return false;
     }
-
     try {
       final saved = await _savedNumbersController.save(
         numbers,
         round: roundInfo.activeRound,
         winningRound: _findWinningRound(roundInfo.activeRound),
       );
-      if (!saved) return;
+      if (!saved || !mounted || currentUserId != userId) return false;
+      _showComingSoonMessage('번호를 저장했어요');
+      return true;
     } catch (_) {
-      if (!mounted || currentUserId != userId) {
-        return;
+      if (mounted && currentUserId == userId) {
+        _showComingSoonMessage('번호 저장에 실패했어요');
       }
-
-      _showComingSoonMessage('번호 저장에 실패했어요');
-      return;
+      return false;
     }
-
-    if (!mounted || currentUserId != userId) {
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('번호를 저장했어요'),
-        duration: Duration(seconds: 1),
-      ),
-    );
   }
 
   LottoWinningRound? _findWinningRound(int? round) {
     return _winningRoundsController.findRound(round);
   }
 
-  Future<void> togglePurchased(String id) async {
+  Future<bool> togglePurchased(String id) async {
     final userId = currentUserId;
-    if (userId == null) return;
+    if (userId == null) return false;
     try {
-      await _savedNumbersController.togglePurchased(id);
+      final updated = await _savedNumbersController.togglePurchased(id);
+      return updated && mounted && currentUserId == userId;
     } catch (_) {
-      if (!mounted || currentUserId != userId) return;
-      _showComingSoonMessage('저장번호 수정에 실패했어요');
+      if (mounted && currentUserId == userId) {
+        _showComingSoonMessage('저장번호 수정에 실패했어요');
+      }
+      return false;
     }
   }
 
-  Future<void> updateSavedNumbers(String id, List<int> numbers) async {
+  Future<bool> updateSavedNumbers(String id, List<int> numbers) async {
     final userId = currentUserId;
-    if (userId == null) return;
-
-    final messenger = ScaffoldMessenger.of(context);
+    if (userId == null) return false;
     try {
       final updated = await _savedNumbersController.updateNumbers(
         id,
         numbers,
         winningRound: _findWinningRound(_savedNumbersController.roundFor(id)),
       );
-      if (!updated) return;
+      if (!updated || !mounted || currentUserId != userId) return false;
+      _showComingSoonMessage('저장한 번호를 수정했어요');
+      return true;
     } catch (_) {
-      if (!mounted || currentUserId != userId) return;
-      _showComingSoonMessage('저장번호 수정에 실패했어요');
-      return;
+      // The edit dialog retains the input and displays the failure.
+      return false;
     }
-    if (!mounted || currentUserId != userId) return;
-
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('저장한 번호를 수정했어요'),
-        duration: Duration(seconds: 1),
-      ),
-    );
   }
 
-  Future<void> deleteSavedNumber(String id) async {
+  Future<bool> deleteSavedNumber(String id) async {
     final userId = currentUserId;
-
-    if (userId == null) {
-      return;
-    }
-
+    if (userId == null) return false;
     try {
       final deleted = await _savedNumbersController.delete(id);
-      if (!deleted) return;
+      if (!deleted || !mounted || currentUserId != userId) return false;
+      _showComingSoonMessage('저장한 번호를 삭제했어요');
+      return true;
     } catch (_) {
-      if (!mounted || currentUserId != userId) {
-        return;
+      if (mounted && currentUserId == userId) {
+        _showComingSoonMessage('저장번호 삭제에 실패했어요');
       }
-
-      _showComingSoonMessage('저장번호 삭제에 실패했어요');
-      return;
+      return false;
     }
-
-    if (!mounted || currentUserId != userId) {
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('저장한 번호를 삭제했어요'),
-        duration: Duration(seconds: 1),
-      ),
-    );
   }
 
   @override

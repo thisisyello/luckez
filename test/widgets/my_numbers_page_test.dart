@@ -25,9 +25,15 @@ void main() {
             body: MyNumbersPage(
           activeRound: activeRound,
           savedNumbers: numbers ?? [number('first', 1), number('last', 3)],
-          onTogglePurchased: onToggle ?? (_) {},
-          onDeleteSavedNumber: onDelete ?? (_) {},
-          onUpdateSavedNumbers: (_, __) {},
+          onTogglePurchased: (id) async {
+            onToggle?.call(id);
+            return true;
+          },
+          onDeleteSavedNumber: (id) async {
+            onDelete?.call(id);
+            return true;
+          },
+          onUpdateSavedNumbers: (_, __) async => true,
         )),
       ));
 
@@ -137,6 +143,7 @@ void main() {
     final deleted = <String>[];
     await pumpPage(tester, onToggle: toggled.add, onDelete: deleted.add);
     await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
     expect(toggled, ['last']);
     await tester.tap(find.byIcon(Icons.delete_outline));
     await tester.pumpAndSettle();

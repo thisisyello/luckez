@@ -5,7 +5,8 @@ import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/my_numbers/lotto_round_selector.dart';
 import 'package:luckez/widgets/my_numbers/saved_lotto_number_card.dart';
 
-typedef SavedNumbersUpdated = void Function(String id, List<int> numbers);
+typedef SavedNumbersUpdated = Future<bool> Function(
+    String id, List<int> numbers);
 
 class MyNumbersPage extends StatefulWidget {
   const MyNumbersPage({
@@ -19,9 +20,9 @@ class MyNumbersPage extends StatefulWidget {
 
   final List<SavedLottoNumber> savedNumbers;
   final int activeRound;
-  final ValueChanged<String> onTogglePurchased;
+  final Future<bool> Function(String) onTogglePurchased;
   final SavedNumbersUpdated onUpdateSavedNumbers;
-  final ValueChanged<String> onDeleteSavedNumber;
+  final Future<bool> Function(String) onDeleteSavedNumber;
 
   @override
   State<MyNumbersPage> createState() => _MyNumbersPageState();
@@ -99,9 +100,9 @@ class _SavedNumbersList extends StatelessWidget {
 
   final List<SavedLottoNumber> savedNumbers;
   final String emptyMessage;
-  final ValueChanged<String> onTogglePurchased;
+  final Future<bool> Function(String) onTogglePurchased;
   final SavedNumbersUpdated onUpdateSavedNumbers;
-  final ValueChanged<String> onDeleteSavedNumber;
+  final Future<bool> Function(String) onDeleteSavedNumber;
 
   @override
   Widget build(BuildContext context) {

@@ -21,9 +21,12 @@ void main() {
           )
         ],
         activeRound: 100,
-        onTogglePurchased: (_) {},
-        onDeleteSavedNumber: (_) {},
-        onUpdateSavedNumbers: onUpdate,
+        onTogglePurchased: (_) async => true,
+        onDeleteSavedNumber: (_) async => true,
+        onUpdateSavedNumbers: (id, numbers) async {
+          onUpdate(id, numbers);
+          return true;
+        },
       )),
     ));
     await tester.tap(find.byIcon(Icons.edit_outlined));

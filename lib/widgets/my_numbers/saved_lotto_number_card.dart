@@ -6,7 +6,7 @@ import 'package:luckez/widgets/app_card.dart';
 import 'package:luckez/widgets/lotto_ball.dart';
 import 'package:luckez/widgets/my_numbers/edit_saved_numbers_dialog.dart';
 
-class SavedLottoNumberCard extends StatelessWidget {
+class SavedLottoNumberCard extends StatefulWidget {
   const SavedLottoNumberCard({
     super.key,
     required this.savedNumber,
@@ -16,9 +16,38 @@ class SavedLottoNumberCard extends StatelessWidget {
   });
 
   final SavedLottoNumber savedNumber;
-  final VoidCallback onTogglePurchased;
-  final ValueChanged<List<int>> onUpdateNumbers;
-  final VoidCallback onDelete;
+  final Future<bool> Function() onTogglePurchased;
+  final Future<bool> Function(List<int>) onUpdateNumbers;
+  final Future<bool> Function() onDelete;
+
+  @override
+  State<SavedLottoNumberCard> createState() => _SavedLottoNumberCardState();
+}
+
+class _SavedLottoNumberCardState extends State<SavedLottoNumberCard> {
+  bool _isBusy = false;
+  bool _isDialogOpen = false;
+  SavedLottoNumber get savedNumber => widget.savedNumber;
+
+  Future<bool> _runAction(
+    Future<bool> Function() action, {
+    bool showError = true,
+  }) async {
+    if (_isBusy || !mounted) return false;
+    setState(() => _isBusy = true);
+    try {
+      return await action();
+    } catch (_) {
+      if (mounted && showError) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('요청 처리에 실패했어요')),
+        );
+      }
+      return false;
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,11 +62,13 @@ class SavedLottoNumberCard extends StatelessWidget {
               SizedBox(
                 width: 24,
                 height: 24,
-                child: Checkbox(
-                  value: savedNumber.isPurchased,
-                  activeColor: mainColor,
-                  onChanged: (_) => onTogglePurchased(),
-                ),
+                child: _isBusy
+                    ? const CircularProgressIndicator(strokeWidth: 2)
+                    : Checkbox(
+                        value: savedNumber.isPurchased,
+                        activeColor: mainColor,
+                        onChanged: (_) => _runAction(widget.onTogglePurchased),
+                      ),
               ),
               const SizedBox(width: 8),
               const Text(
@@ -49,12 +80,12 @@ class SavedLottoNumberCard extends StatelessWidget {
               ),
               const Spacer(),
               IconButton(
-                onPressed: () => _showEditDialog(context),
+                onPressed: _isBusy ? null : _showEditDialog,
                 icon: const Icon(Icons.edit_outlined),
                 visualDensity: VisualDensity.compact,
               ),
               IconButton(
-                onPressed: () => _confirmDelete(context),
+                onPressed: _isBusy ? null : _confirmDelete,
                 icon: const Icon(Icons.delete_outline),
                 visualDensity: VisualDensity.compact,
               ),
@@ -80,46 +111,55 @@ class SavedLottoNumberCard extends StatelessWidget {
     );
   }
 
-  Future<void> _showEditDialog(
-    BuildContext context,
-  ) async {
-    final updatedNumbers = await showDialog<List<int>>(
-      context: context,
-      builder: (context) {
-        return EditSavedNumbersDialog(numbers: savedNumber.numbers);
-      },
-    );
-
-    if (!context.mounted || updatedNumbers == null) {
-      return;
+  Future<void> _showEditDialog() async {
+    if (_isBusy || _isDialogOpen) return;
+    _isDialogOpen = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => EditSavedNumbersDialog(
+          numbers: savedNumber.numbers,
+          onSave: (numbers) => _runAction(
+            () => widget.onUpdateNumbers(numbers),
+            showError: false,
+          ),
+        ),
+      );
+    } finally {
+      _isDialogOpen = false;
     }
-
-    onUpdateNumbers(updatedNumbers);
   }
 
-  Future<void> _confirmDelete(BuildContext context) async {
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('저장한 번호 삭제'),
-          content: const Text('이 번호를 삭제할까요?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('취소'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('삭제'),
-            ),
-          ],
-        );
-      },
-    );
+  Future<void> _confirmDelete() async {
+    if (_isBusy || _isDialogOpen) return;
+    _isDialogOpen = true;
+    try {
+      final shouldDelete = await showDialog<bool>(
+        context: context,
+        builder: (context) {
+          return AlertDialog(
+            title: const Text('저장한 번호 삭제'),
+            content: const Text('이 번호를 삭제할까요?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('취소'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('삭제'),
+              ),
+            ],
+          );
+        },
+      );
 
-    if (context.mounted && shouldDelete == true) {
-      onDelete();
+      if (context.mounted && shouldDelete == true) {
+        await _runAction(widget.onDelete);
+      }
+    } finally {
+      _isDialogOpen = false;
     }
   }
 }

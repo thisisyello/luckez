@@ -13,7 +13,7 @@ class LottoDrawPage extends StatefulWidget {
   });
 
   final int savedNumbersCount;
-  final ValueChanged<List<int>> onSaveNumbers;
+  final Future<bool> Function(List<int>) onSaveNumbers;
 
   @override
   State<LottoDrawPage> createState() => _LottoDrawPageState();
@@ -22,15 +22,29 @@ class LottoDrawPage extends StatefulWidget {
 class _LottoDrawPageState extends State<LottoDrawPage> {
   final _numberGenerator = LottoNumberGenerator();
   late List<int> lottoNumbers;
+  bool _isSaving = false;
 
   void generateLottoNumbers() {
+    if (_isSaving) return;
     setState(() {
       lottoNumbers = _numberGenerator.generate();
     });
   }
 
-  void saveCurrentLottoNumbers() {
-    widget.onSaveNumbers(lottoNumbers);
+  Future<void> saveCurrentLottoNumbers() async {
+    if (_isSaving) return;
+    setState(() => _isSaving = true);
+    try {
+      await widget.onSaveNumbers(List<int>.of(lottoNumbers));
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('번호 저장에 실패했어요')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -78,14 +92,15 @@ class _LottoDrawPageState extends State<LottoDrawPage> {
                     Expanded(
                       child: AppButton.secondary(
                         label: '다시 뽑기',
-                        onPressed: generateLottoNumbers,
+                        onPressed: _isSaving ? null : generateLottoNumbers,
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: AppButton.primary(
                         label: '저장하기',
-                        onPressed: saveCurrentLottoNumbers,
+                        onPressed: _isSaving ? null : saveCurrentLottoNumbers,
+                        isLoading: _isSaving,
                       ),
                     ),
                   ],

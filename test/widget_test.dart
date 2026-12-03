@@ -11,7 +11,10 @@ void main() {
       home: Scaffold(
         body: LottoDrawPage(
           savedNumbersCount: 2,
-          onSaveNumbers: (numbers) => savedNumbers = List.of(numbers),
+          onSaveNumbers: (numbers) async {
+            savedNumbers = List.of(numbers);
+            return true;
+          },
         ),
       ),
     ));
