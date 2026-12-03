@@ -1,6 +1,5 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
+import 'package:luckez/services/lotto_number_generator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
@@ -21,20 +20,12 @@ class LottoDrawPage extends StatefulWidget {
 }
 
 class _LottoDrawPageState extends State<LottoDrawPage> {
-  List<int> lottoNumbers = [];
+  final _numberGenerator = LottoNumberGenerator();
+  late List<int> lottoNumbers;
 
   void generateLottoNumbers() {
-    Random random = Random();
-    Set<int> uniqueNumbers = <int>{};
-
-    while (uniqueNumbers.length < 6) {
-      int newNumber = random.nextInt(45) + 1;
-      uniqueNumbers.add(newNumber);
-    }
-
     setState(() {
-      lottoNumbers = uniqueNumbers.toList();
-      lottoNumbers.sort();
+      lottoNumbers = _numberGenerator.generate();
     });
   }
 
@@ -45,7 +36,7 @@ class _LottoDrawPageState extends State<LottoDrawPage> {
   @override
   void initState() {
     super.initState();
-    generateLottoNumbers();
+    lottoNumbers = _numberGenerator.generate();
   }
 
   @override
