@@ -6,6 +6,7 @@ import 'package:luckez/models/lotto_winning_round.dart';
 import 'package:luckez/models/saved_lotto_number.dart';
 import 'package:luckez/repositories/saved_lotto_number_repository.dart';
 import 'package:luckez/services/lotto_result_checker.dart';
+import 'package:luckez/services/lotto_number_validator.dart';
 
 class SavedNumbersController extends ChangeNotifier {
   SavedNumbersController({SavedLottoNumberRepository? repository})
@@ -13,6 +14,7 @@ class SavedNumbersController extends ChangeNotifier {
 
   final SavedLottoNumberRepository _repository;
   static const _resultChecker = LottoResultChecker();
+  static const _numberValidator = LottoNumberValidator();
   StreamSubscription<List<SavedLottoNumber>>? _subscription;
   List<SavedLottoNumber> _numbers = const [];
   String? _userId;
@@ -70,6 +72,13 @@ class SavedNumbersController extends ChangeNotifier {
     return null;
   }
 
+  void _validateNumbers(List<int> numbers) {
+    final error = _numberValidator.validate(numbers);
+    if (error != null) {
+      throw ArgumentError.value(numbers, 'numbers', error.name);
+    }
+  }
+
   SavedLottoNumber _applyResult(
     SavedLottoNumber number,
     LottoWinningRound? winningRound,
@@ -96,6 +105,7 @@ class SavedNumbersController extends ChangeNotifier {
     LottoWinningRound? winningRound,
   }) async {
     final userId = _requireUser();
+    _validateNumbers(numbers);
     final generation = _generation;
     final now = DateTime.now();
     final number = _applyResult(
@@ -135,6 +145,7 @@ class SavedNumbersController extends ChangeNotifier {
     final generation = _generation;
     final number = _findNumber(id);
     if (number == null) return false;
+    _validateNumbers(numbers);
     final now = DateTime.now();
     final updated = _applyResult(
         number.copyWith(

@@ -115,6 +115,29 @@ void main() {
     expect(repository.saved.last.number.checkedAt, isNull);
   });
 
+  for (final invalid in <List<int>>[
+    [],
+    [1, 2, 3, 4, 5],
+    [1, 2, 3, 4, 5, 6, 7],
+    [0, 2, 3, 4, 5, 6],
+    [-1, 2, 3, 4, 5, 6],
+    [1, 2, 3, 4, 5, 46],
+    [1, 2, 3, 4, 5, 5],
+  ]) {
+    test('invalid numbers $invalid never reach repository on save or edit',
+        () async {
+      controller.bindUser('a');
+      await emit([number('1')]);
+      await expectLater(
+          controller.save(invalid, round: 100), throwsArgumentError);
+      await expectLater(
+          controller.updateNumbers('1', invalid), throwsArgumentError);
+      expect(repository.saved, isEmpty);
+      expect(repository.updated, isEmpty);
+      expect(controller.numbers.single.numbers, [1, 2, 3, 4, 5, 6]);
+    });
+  }
+
   test('purchase toggle preserves number data until stream confirms change',
       () async {
     controller.bindUser('a');

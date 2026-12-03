@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:luckez/models/lotto_result_status.dart';
 import 'package:luckez/models/saved_lotto_number.dart';
 import 'package:luckez/services/lotto_round_date_service.dart';
+import 'package:luckez/services/lotto_number_validator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
@@ -494,6 +495,7 @@ class _EditSavedNumbersDialog extends StatefulWidget {
 }
 
 class _EditSavedNumbersDialogState extends State<_EditSavedNumbersDialog> {
+  static const _numberValidator = LottoNumberValidator();
   late final List<TextEditingController> controllers;
   String? errorText;
 
@@ -569,30 +571,21 @@ class _EditSavedNumbersDialogState extends State<_EditSavedNumbersDialog> {
   }
 
   void _submit() {
-    final numbers = <int>[];
-
-    for (final controller in controllers) {
-      final number = int.tryParse(controller.text.trim());
-
-      if (number == null || number < 1 || number > 45) {
-        setState(() {
-          errorText = '번호는 1부터 45까지 입력해주세요';
-        });
-        return;
-      }
-
-      numbers.add(number);
-    }
-
-    if (numbers.toSet().length != numbers.length) {
+    final numbers = controllers
+        .map((controller) => int.tryParse(controller.text.trim()))
+        .toList();
+    final error = _numberValidator.validate(numbers);
+    if (error != null) {
       setState(() {
-        errorText = '중복되지 않는 번호 6개를 입력해주세요';
+        errorText = switch (error) {
+          LottoNumberValidationError.outOfRange => '번호는 1부터 45까지 입력해주세요',
+          _ => '중복되지 않는 번호 6개를 입력해주세요',
+        };
       });
       return;
     }
-
-    numbers.sort();
-    Navigator.pop(context, numbers);
+    final validNumbers = numbers.map((number) => number!).toList()..sort();
+    Navigator.pop(context, validNumbers);
   }
 }
 

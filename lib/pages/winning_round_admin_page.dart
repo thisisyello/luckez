@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
 import 'package:luckez/services/lotto_round_date_service.dart';
+import 'package:luckez/services/lotto_number_validator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
@@ -24,6 +25,7 @@ class WinningRoundAdminPage extends StatefulWidget {
 
 class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
   static final _roundDateService = LottoRoundDateService();
+  static const _numberValidator = LottoNumberValidator();
 
   late final TextEditingController _roundController;
   late final TextEditingController _numbersController;
@@ -236,24 +238,22 @@ class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
       return '회차를 확인해주세요';
     }
 
-    if (numbers.length != 6) {
-      return '당첨번호는 6개를 입력해주세요';
+    final numberError = _numberValidator.validate(numbers);
+    if (numberError != null) {
+      return switch (numberError) {
+        LottoNumberValidationError.invalidCount => '당첨번호는 6개를 입력해주세요',
+        LottoNumberValidationError.outOfRange => '번호는 1부터 45까지만 입력할 수 있어요',
+        _ => '당첨번호에 중복이 있어요',
+      };
     }
 
-    if (numbers.any((number) => number < 1 || number > 45)) {
-      return '번호는 1부터 45까지만 입력할 수 있어요';
-    }
-
-    if (numbers.toSet().length != numbers.length) {
-      return '당첨번호에 중복이 있어요';
-    }
-
-    if (bonusNumber == null || bonusNumber < 1 || bonusNumber > 45) {
-      return '보너스 번호를 확인해주세요';
-    }
-
-    if (numbers.contains(bonusNumber)) {
-      return '보너스 번호가 당첨번호와 중복돼요';
+    final bonusError =
+        _numberValidator.validateBonusNumber(bonusNumber, numbers);
+    if (bonusError != null) {
+      return switch (bonusError) {
+        LottoNumberValidationError.duplicateBonusNumber => '보너스 번호가 당첨번호와 중복돼요',
+        _ => '보너스 번호를 확인해주세요',
+      };
     }
 
     if (drawDate == null) {
