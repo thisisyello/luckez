@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
 import 'package:luckez/services/lotto_round_date_service.dart';
-import 'package:luckez/services/lotto_number_validator.dart';
+import 'package:luckez/services/winning_round_input_parser.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
@@ -25,7 +25,7 @@ class WinningRoundAdminPage extends StatefulWidget {
 
 class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
   static final _roundDateService = LottoRoundDateService();
-  static const _numberValidator = LottoNumberValidator();
+  static const _inputParser = WinningRoundInputParser();
 
   late final TextEditingController _roundController;
   late final TextEditingController _numbersController;
@@ -81,6 +81,7 @@ class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
               const _NoticeCard(),
               const SizedBox(height: 14),
               _AdminTextField(
+                enabled: !_isSaving,
                 controller: _roundController,
                 label: '회차',
                 hintText: '1238',
@@ -88,6 +89,7 @@ class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
               ),
               const SizedBox(height: 10),
               _AdminTextField(
+                enabled: !_isSaving,
                 controller: _numbersController,
                 label: '당첨번호 6개',
                 hintText: '3, 11, 18, 24, 37, 42',
@@ -95,6 +97,7 @@ class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
               ),
               const SizedBox(height: 10),
               _AdminTextField(
+                enabled: !_isSaving,
                 controller: _bonusController,
                 label: '보너스 번호',
                 hintText: '7',
@@ -102,6 +105,7 @@ class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
               ),
               const SizedBox(height: 10),
               _AdminTextField(
+                enabled: !_isSaving,
                 controller: _drawDateController,
                 label: '추첨일',
                 hintText: '2026.08.22',
@@ -121,65 +125,47 @@ class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
   }
 
   Future<void> _submit() async {
-    final round = int.tryParse(_roundController.text.trim());
-    final numbers = _parseNumbers(_numbersController.text);
-    final bonusNumber = int.tryParse(_bonusController.text.trim());
-    final drawDate = _parseDate(_drawDateController.text.trim());
-
-    final errorMessage = _validate(
-      round: round,
-      numbers: numbers,
-      bonusNumber: bonusNumber,
-      drawDate: drawDate,
-    );
-
-    if (errorMessage != null) {
-      _showMessage(errorMessage);
-      return;
-    }
-
-    final validRound = round!;
-    final isRegisteredRound = widget.isRoundRegistered(validRound);
-
-    if (isRegisteredRound) {
-      final shouldUpdate = await _confirmUpdate(validRound);
-
-      if (!shouldUpdate) {
-        return;
-      }
-    }
-
-    setState(() {
-      _isSaving = true;
-    });
-
+    if (_isSaving) return;
+    final LottoWinningRound winningRound;
     try {
-      await widget.onSubmit(
-        LottoWinningRound(
-          round: validRound,
-          numbers: List<int>.from(numbers)..sort(),
-          bonusNumber: bonusNumber!,
-          drawDate: drawDate,
-        ),
+      winningRound = _inputParser.parse(
+        roundText: _roundController.text,
+        numbersText: _numbersController.text,
+        bonusNumberText: _bonusController.text,
+        drawDateText: _drawDateController.text,
       );
-    } catch (_) {
-      if (!mounted) {
-        return;
+    } on WinningRoundInputException catch (error) {
+      _showMessage(_inputErrorMessage(error.error));
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      if (widget.isRoundRegistered(winningRound.round)) {
+        final shouldUpdate = await _confirmUpdate(winningRound.round);
+        if (!mounted || !shouldUpdate) return;
       }
-
-      setState(() {
-        _isSaving = false;
-      });
-      _showMessage('당첨번호 등록에 실패했어요');
-      return;
+      await widget.onSubmit(winningRound);
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) _showMessage('당첨번호 등록에 실패했어요');
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
-
-    if (!mounted) {
-      return;
-    }
-
-    Navigator.of(context).pop();
   }
+
+  String _inputErrorMessage(WinningRoundInputError error) => switch (error) {
+        WinningRoundInputError.invalidRound => '회차를 확인해주세요',
+        WinningRoundInputError.invalidNumberCount => '당첨번호는 6개를 입력해주세요',
+        WinningRoundInputError.invalidNumberFormat =>
+          '당첨번호는 쉼표나 공백으로 구분한 정수로 입력해주세요',
+        WinningRoundInputError.numberOutOfRange => '번호는 1부터 45까지만 입력할 수 있어요',
+        WinningRoundInputError.duplicateNumbers => '당첨번호에 중복이 있어요',
+        WinningRoundInputError.invalidBonusNumber => '보너스 번호를 확인해주세요',
+        WinningRoundInputError.duplicateBonusNumber => '보너스 번호가 당첨번호와 중복돼요',
+        WinningRoundInputError.invalidDrawDate =>
+          '실제 존재하는 추첨일을 2026.08.22 형식으로 입력해주세요',
+      };
 
   Future<bool> _confirmUpdate(int round) async {
     final result = await showDialog<bool>(
@@ -203,64 +189,6 @@ class _WinningRoundAdminPageState extends State<WinningRoundAdminPage> {
     );
 
     return result ?? false;
-  }
-
-  List<int> _parseNumbers(String value) {
-    return value
-        .split(RegExp(r'[^0-9]+'))
-        .where((part) => part.isNotEmpty)
-        .map(int.parse)
-        .toList();
-  }
-
-  DateTime? _parseDate(String value) {
-    final match =
-        RegExp(r'^(\d{4})[-.](\d{1,2})[-.](\d{1,2})$').firstMatch(value);
-
-    if (match == null) {
-      return null;
-    }
-
-    return DateTime(
-      int.parse(match.group(1)!),
-      int.parse(match.group(2)!),
-      int.parse(match.group(3)!),
-    );
-  }
-
-  String? _validate({
-    required int? round,
-    required List<int> numbers,
-    required int? bonusNumber,
-    required DateTime? drawDate,
-  }) {
-    if (round == null || round <= 0) {
-      return '회차를 확인해주세요';
-    }
-
-    final numberError = _numberValidator.validate(numbers);
-    if (numberError != null) {
-      return switch (numberError) {
-        LottoNumberValidationError.invalidCount => '당첨번호는 6개를 입력해주세요',
-        LottoNumberValidationError.outOfRange => '번호는 1부터 45까지만 입력할 수 있어요',
-        _ => '당첨번호에 중복이 있어요',
-      };
-    }
-
-    final bonusError =
-        _numberValidator.validateBonusNumber(bonusNumber, numbers);
-    if (bonusError != null) {
-      return switch (bonusError) {
-        LottoNumberValidationError.duplicateBonusNumber => '보너스 번호가 당첨번호와 중복돼요',
-        _ => '보너스 번호를 확인해주세요',
-      };
-    }
-
-    if (drawDate == null) {
-      return '추첨일은 2026.08.22 형식으로 입력해주세요';
-    }
-
-    return null;
   }
 
   void _showMessage(String message) {
@@ -305,12 +233,14 @@ class _NoticeCard extends StatelessWidget {
 class _AdminTextField extends StatelessWidget {
   const _AdminTextField({
     required this.controller,
+    required this.enabled,
     required this.label,
     required this.hintText,
     required this.keyboardType,
   });
 
   final TextEditingController controller;
+  final bool enabled;
   final String label;
   final String hintText;
   final TextInputType keyboardType;
@@ -318,6 +248,7 @@ class _AdminTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TextField(
+      enabled: enabled,
       controller: controller,
       keyboardType: keyboardType,
       decoration: InputDecoration(
