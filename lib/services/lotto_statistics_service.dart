@@ -1,10 +1,11 @@
 import 'package:luckez/models/lotto_number_frequency.dart';
+import 'package:luckez/models/lotto_statistics.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
 
 class LottoStatisticsService {
   const LottoStatisticsService();
 
-  List<LottoNumberFrequency> calculateNumberFrequencies({
+  LottoStatistics calculateStatistics({
     required List<LottoWinningRound> rounds,
     required bool includeBonusNumber,
   }) {
@@ -32,13 +33,32 @@ class LottoStatisticsService {
         return a.key.compareTo(b.key);
       });
 
-    return [
+    final roundCount = rounds.length;
+    final maxCount = sortedEntries.first.value;
+    final averageCount =
+        counts.values.fold<int>(0, (sum, count) => sum + count) / counts.length;
+    final frequencies = [
       for (var index = 0; index < sortedEntries.length; index++)
         LottoNumberFrequency(
           number: sortedEntries[index].key,
           count: sortedEntries[index].value,
           rank: index + 1,
+          occurrencePercent: roundCount == 0
+              ? 0.0
+              : sortedEntries[index].value / roundCount * 100,
+          relativeFrequency:
+              maxCount == 0 ? 0.0 : sortedEntries[index].value / maxCount,
+          averageDiff: sortedEntries[index].value - averageCount,
         ),
     ];
+    return LottoStatistics(
+      frequencies: frequencies,
+      roundCount: roundCount,
+      includeBonusNumber: includeBonusNumber,
+      averageCount: averageCount,
+      maxCount: maxCount,
+      mostFrequent: roundCount == 0 ? null : frequencies.first,
+      leastFrequent: roundCount == 0 ? null : frequencies.last,
+    );
   }
 }

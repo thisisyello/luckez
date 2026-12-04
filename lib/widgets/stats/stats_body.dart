@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
-import 'package:luckez/models/lotto_number_frequency.dart';
+import 'package:luckez/models/lotto_statistics.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/widgets/app_card.dart';
 import 'package:luckez/widgets/winning_history_view.dart';
@@ -12,19 +12,15 @@ class StatsBody extends StatelessWidget {
     required this.isLoading,
     required this.hasError,
     required this.isFrequencyView,
-    required this.frequencies,
-    required this.maxCount,
+    required this.statistics,
     required this.winningRounds,
-    required this.includeBonusNumber,
   });
 
   final bool isLoading;
   final bool hasError;
   final bool isFrequencyView;
-  final List<LottoNumberFrequency> frequencies;
-  final int maxCount;
+  final LottoStatistics? statistics;
   final List<LottoWinningRound> winningRounds;
-  final bool includeBonusNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -47,12 +43,7 @@ class StatsBody extends StatelessWidget {
     }
 
     if (isFrequencyView) {
-      return NumberFrequencyList(
-        frequencies: frequencies,
-        maxCount: maxCount,
-        roundCount: winningRounds.length,
-        includeBonusNumber: includeBonusNumber,
-      );
+      return NumberFrequencyList(statistics: statistics!);
     }
 
     return WinningHistoryView(winningRounds: winningRounds);

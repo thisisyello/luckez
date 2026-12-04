@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
-import 'package:luckez/models/lotto_number_frequency.dart';
 import 'package:luckez/services/lotto_statistics_service.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/stats/stats_header.dart';
@@ -12,32 +11,34 @@ class StatsPage extends StatefulWidget {
     required this.winningRounds,
     required this.isLoading,
     required this.hasError,
+    this.statisticsService = const LottoStatisticsService(),
   });
 
   final List<LottoWinningRound> winningRounds;
   final bool isLoading;
   final bool hasError;
+  final LottoStatisticsService statisticsService;
 
   @override
   State<StatsPage> createState() => _StatsPageState();
 }
 
 class _StatsPageState extends State<StatsPage> {
-  static const _statisticsService = LottoStatisticsService();
-
   StatsView selectedView = StatsView.history;
   bool includeBonusNumber = false;
 
   @override
   Widget build(BuildContext context) {
-    final frequencies = widget.isLoading || widget.hasError
-        ? <LottoNumberFrequency>[]
-        : _statisticsService.calculateNumberFrequencies(
+    final isFrequencyView = selectedView == StatsView.frequency;
+    final statistics = isFrequencyView &&
+            !widget.isLoading &&
+            !widget.hasError &&
+            widget.winningRounds.isNotEmpty
+        ? widget.statisticsService.calculateStatistics(
             rounds: widget.winningRounds,
             includeBonusNumber: includeBonusNumber,
-          );
-    final maxCount = frequencies.isEmpty ? 0 : frequencies.first.count;
-    final isFrequencyView = selectedView == StatsView.frequency;
+          )
+        : null;
 
     return ColoredBox(
       color: const Color(0xffF7F7F8),
@@ -66,10 +67,8 @@ class _StatsPageState extends State<StatsPage> {
                   isLoading: widget.isLoading,
                   hasError: widget.hasError,
                   isFrequencyView: isFrequencyView,
-                  frequencies: frequencies,
-                  maxCount: maxCount,
+                  statistics: statistics,
                   winningRounds: widget.winningRounds,
-                  includeBonusNumber: includeBonusNumber,
                 ),
               ),
             ],

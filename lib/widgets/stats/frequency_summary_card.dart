@@ -1,26 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:luckez/models/lotto_number_frequency.dart';
+import 'package:luckez/models/lotto_statistics.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/widgets/app_card.dart';
 
 class FrequencySummaryCard extends StatelessWidget {
   const FrequencySummaryCard({
     super.key,
-    required this.frequencies,
-    required this.roundCount,
-    required this.averageCount,
-    required this.includeBonusNumber,
+    required this.statistics,
   });
 
-  final List<LottoNumberFrequency> frequencies;
-  final int roundCount;
-  final double averageCount;
-  final bool includeBonusNumber;
+  final LottoStatistics statistics;
 
   @override
   Widget build(BuildContext context) {
-    final mostFrequent = frequencies.first;
-    final leastFrequent = frequencies.last;
+    final mostFrequent = statistics.mostFrequent;
+    final leastFrequent = statistics.leastFrequent;
 
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -41,14 +35,14 @@ class FrequencySummaryCard extends StatelessWidget {
               Expanded(
                 child: _SummaryMetric(
                   label: '분석 회차',
-                  value: '$roundCount회',
+                  value: '${statistics.roundCount}회',
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _SummaryMetric(
                   label: '평균 출현',
-                  value: '${averageCount.toStringAsFixed(1)}회',
+                  value: '${statistics.averageCount.toStringAsFixed(1)}회',
                 ),
               ),
             ],
@@ -59,14 +53,18 @@ class FrequencySummaryCard extends StatelessWidget {
               Expanded(
                 child: _SummaryMetric(
                   label: '최다 출현',
-                  value: '${mostFrequent.number}번 · ${mostFrequent.count}회',
+                  value: mostFrequent == null
+                      ? '-'
+                      : '${mostFrequent.number}번 · ${mostFrequent.count}회',
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _SummaryMetric(
                   label: '최소 출현',
-                  value: '${leastFrequent.number}번 · ${leastFrequent.count}회',
+                  value: leastFrequent == null
+                      ? '-'
+                      : '${leastFrequent.number}번 · ${leastFrequent.count}회',
                 ),
               ),
             ],

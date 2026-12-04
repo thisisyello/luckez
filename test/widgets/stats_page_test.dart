@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
+import 'package:luckez/models/lotto_statistics.dart';
+import 'package:luckez/services/lotto_statistics_service.dart';
 import 'package:luckez/pages/stats_page.dart';
 import 'package:luckez/widgets/stats/number_frequency_list.dart';
 import 'package:luckez/widgets/stats/stats_header.dart';
@@ -18,6 +20,7 @@ void main() {
     List<LottoWinningRound> data = rounds,
     bool loading = false,
     bool error = false,
+    LottoStatisticsService statisticsService = const LottoStatisticsService(),
   }) =>
       tester.pumpWidget(MaterialApp(
         home: Scaffold(
@@ -25,6 +28,7 @@ void main() {
           winningRounds: data,
           isLoading: loading,
           hasError: error,
+          statisticsService: statisticsService,
         )),
       ));
 
@@ -32,6 +36,35 @@ void main() {
     await tester.tap(find.byIcon(Icons.chevron_right));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Calculates only for available frequency data', (tester) async {
+    final service = _CountingStatisticsService();
+    await pumpPage(tester, statisticsService: service);
+    expect(service.calls, 0);
+    await pumpPage(tester, loading: true, statisticsService: service);
+    await switchView(tester);
+    expect(service.calls, 0);
+    await pumpPage(tester, error: true, statisticsService: service);
+    expect(service.calls, 0);
+    await pumpPage(tester, data: [], statisticsService: service);
+    expect(service.calls, 0);
+    await pumpPage(tester, statisticsService: service);
+    expect(service.calls, 1);
+    await tester.tap(find.text('보너스 포함'));
+    await tester.pumpAndSettle();
+    expect(service.calls, 2);
+    await switchView(tester);
+    await pumpPage(tester,
+        data: rounds.take(1).toList(), statisticsService: service);
+    expect(service.calls, 2);
+    await switchView(tester);
+    expect(service.calls, 3);
+    final result = tester
+        .widget<NumberFrequencyList>(find.byType(NumberFrequencyList))
+        .statistics;
+    expect(result.roundCount, 1);
+    expect(result.includeBonusNumber, isTrue);
+  });
 
   testWidgets(
       'Starts with history in newest-first order and hides bonus filter',
@@ -72,21 +105,33 @@ void main() {
     await switchView(tester);
     var list =
         tester.widget<NumberFrequencyList>(find.byType(NumberFrequencyList));
-    expect(list.frequencies, hasLength(45));
-    expect(list.frequencies.first.number, 1);
-    expect(list.frequencies.first.count, 2);
-    expect(list.frequencies.singleWhere((item) => item.number == 7).count, 0);
+    expect(list.statistics.frequencies, hasLength(45));
+    expect(list.statistics.frequencies.first.number, 1);
+    expect(list.statistics.frequencies.first.count, 2);
+    expect(
+        list.statistics.frequencies
+            .singleWhere((item) => item.number == 7)
+            .count,
+        0);
     await tester.tap(find.text('보너스 포함'));
     await tester.pumpAndSettle();
     list = tester.widget<NumberFrequencyList>(find.byType(NumberFrequencyList));
-    expect(list.frequencies.singleWhere((item) => item.number == 7).count, 1);
-    expect(list.frequencies[1].number, 2);
-    expect(list.frequencies[1].count, 2);
-    expect(list.includeBonusNumber, isTrue);
+    expect(
+        list.statistics.frequencies
+            .singleWhere((item) => item.number == 7)
+            .count,
+        1);
+    expect(list.statistics.frequencies[1].number, 2);
+    expect(list.statistics.frequencies[1].count, 2);
+    expect(list.statistics.includeBonusNumber, isTrue);
     await tester.tap(find.text('보너스 제외'));
     await tester.pumpAndSettle();
     list = tester.widget<NumberFrequencyList>(find.byType(NumberFrequencyList));
-    expect(list.frequencies.singleWhere((item) => item.number == 7).count, 0);
+    expect(
+        list.statistics.frequencies
+            .singleWhere((item) => item.number == 7)
+            .count,
+        0);
   });
 
   testWidgets('Summary and ranking preserve numeric labels and progress',
@@ -157,5 +202,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
+  }
+}
+
+class _CountingStatisticsService extends LottoStatisticsService {
+  int calls = 0;
+
+  @override
+  LottoStatistics calculateStatistics({
+    required List<LottoWinningRound> rounds,
+    required bool includeBonusNumber,
+  }) {
+    calls++;
+    return super.calculateStatistics(
+        rounds: rounds, includeBonusNumber: includeBonusNumber);
   }
 }

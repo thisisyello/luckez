@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/lotto_number_frequency.dart';
+import 'package:luckez/models/lotto_statistics.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/widgets/app_card.dart';
 import 'package:luckez/widgets/stats/frequency_summary_card.dart';
@@ -7,43 +8,24 @@ import 'package:luckez/widgets/stats/frequency_summary_card.dart';
 class NumberFrequencyList extends StatelessWidget {
   const NumberFrequencyList({
     super.key,
-    required this.frequencies,
-    required this.maxCount,
-    required this.roundCount,
-    required this.includeBonusNumber,
+    required this.statistics,
   });
 
-  final List<LottoNumberFrequency> frequencies;
-  final int maxCount;
-  final int roundCount;
-  final bool includeBonusNumber;
+  final LottoStatistics statistics;
 
   @override
   Widget build(BuildContext context) {
-    final averageCount = frequencies.isEmpty
-        ? 0.0
-        : frequencies.fold<int>(0, (sum, item) => sum + item.count) /
-            frequencies.length;
-
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 112),
-      itemCount: frequencies.length + 1,
+      itemCount: statistics.frequencies.length + 1,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         if (index == 0) {
-          return FrequencySummaryCard(
-            frequencies: frequencies,
-            roundCount: roundCount,
-            averageCount: averageCount,
-            includeBonusNumber: includeBonusNumber,
-          );
+          return FrequencySummaryCard(statistics: statistics);
         }
 
         return _NumberFrequencyCard(
-          frequency: frequencies[index - 1],
-          maxCount: maxCount,
-          roundCount: roundCount,
-          averageCount: averageCount,
+          frequency: statistics.frequencies[index - 1],
         );
       },
     );
@@ -53,22 +35,12 @@ class NumberFrequencyList extends StatelessWidget {
 class _NumberFrequencyCard extends StatelessWidget {
   const _NumberFrequencyCard({
     required this.frequency,
-    required this.maxCount,
-    required this.roundCount,
-    required this.averageCount,
   });
 
   final LottoNumberFrequency frequency;
-  final int maxCount;
-  final int roundCount;
-  final double averageCount;
 
   @override
   Widget build(BuildContext context) {
-    final progress = maxCount == 0 ? 0.0 : frequency.count / maxCount;
-    final percent = roundCount == 0 ? 0.0 : frequency.count / roundCount * 100;
-    final averageDiff = frequency.count - averageCount;
-
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
@@ -103,7 +75,7 @@ class _NumberFrequencyCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      '${frequency.count}회 · ${percent.toStringAsFixed(1)}%',
+                      '${frequency.count}회 · ${frequency.occurrencePercent.toStringAsFixed(1)}%',
                       style: const TextStyle(
                         color: blackColor,
                         fontSize: 14,
@@ -116,7 +88,7 @@ class _NumberFrequencyCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: LinearProgressIndicator(
-                    value: progress,
+                    value: frequency.relativeFrequency,
                     minHeight: 7,
                     backgroundColor: const Color(0xffEFEFF1),
                     valueColor: AlwaysStoppedAnimation<Color>(
@@ -126,7 +98,7 @@ class _NumberFrequencyCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 7),
                 Text(
-                  _averageDiffLabel(averageDiff),
+                  _averageDiffLabel(frequency.averageDiff),
                   style: const TextStyle(
                     color: greyColor,
                     fontSize: 12,
