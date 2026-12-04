@@ -4,6 +4,8 @@ import 'package:luckez/controllers/notifications_controller.dart';
 import 'package:luckez/controllers/saved_numbers_controller.dart';
 import 'package:luckez/controllers/session_controller.dart';
 import 'package:luckez/controllers/winning_rounds_controller.dart';
+import 'package:luckez/coordinators/winning_round_registration_coordinator.dart';
+import 'package:luckez/models/winning_round_registration_result.dart';
 import 'package:luckez/models/lotto_round_info.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
 import 'package:luckez/models/saved_lotto_number.dart';
@@ -38,6 +40,7 @@ class _MainShellPageState extends State<MainShellPage> {
     repository: _notificationRepository,
   );
   final _winningRoundsController = WinningRoundsController();
+  late final WinningRoundRegistrationCoordinator _winningRoundRegistration;
 
   int selectedIndex = 0;
   String? get currentUserId => _sessionController.userId;
@@ -55,6 +58,12 @@ class _MainShellPageState extends State<MainShellPage> {
   @override
   void initState() {
     super.initState();
+    _winningRoundRegistration = WinningRoundRegistrationCoordinator(
+      sessionController: _sessionController,
+      winningRoundsController: _winningRoundsController,
+      savedNumbersController: _savedNumbersController,
+      notificationRepository: _notificationRepository,
+    );
     _savedNumbersController.addListener(_onSavedNumbersChanged);
     _notificationsController.addListener(_onNotificationsChanged);
     _sessionController.addListener(_onSessionChanged);
@@ -106,6 +115,7 @@ class _MainShellPageState extends State<MainShellPage> {
 
   @override
   void dispose() {
+    _winningRoundRegistration.dispose();
     _sessionController.removeListener(_onSessionChanged);
     _sessionController.dispose();
     _savedNumbersController.removeListener(_onSavedNumbersChanged);
@@ -478,47 +488,27 @@ class _MainShellPageState extends State<MainShellPage> {
   }
 
   Future<void> _saveWinningRound(LottoWinningRound winningRound) async {
-    final userId = currentUserId;
-    final isExistingRound = _findWinningRound(winningRound.round) != null;
-
-    try {
-      await _winningRoundsController.saveWinningRound(winningRound);
-
-      if (userId != null && currentUserId == userId) {
-        await _refreshSavedNumberResultsForRound(userId, winningRound);
-      }
-    } catch (_) {
-      rethrow;
-    }
-
-    if (!mounted) {
-      return;
-    }
-
+    final result = await _winningRoundRegistration.register(winningRound);
+    if (!mounted) return;
+    final action = result.isUpdate ? '수정' : '등록';
+    final status = result.postProcessingStatus;
+    final message = switch (status) {
+      WinningRoundPostProcessingStatus.completed ||
+      WinningRoundPostProcessingStatus.skipped =>
+        '${winningRound.round}회 당첨번호를 $action했어요',
+      WinningRoundPostProcessingStatus.resultRefreshFailed =>
+        '${winningRound.round}회 당첨번호는 $action됐지만 저장 번호 결과 갱신에 실패했어요',
+      WinningRoundPostProcessingStatus.notificationFailed =>
+        '${winningRound.round}회 당첨번호는 $action됐지만 결과 알림 생성에 실패했어요',
+    };
+    final hasWarning =
+        status == WinningRoundPostProcessingStatus.resultRefreshFailed ||
+            status == WinningRoundPostProcessingStatus.notificationFailed;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          isExistingRound
-              ? '${winningRound.round}회 당첨번호를 수정했어요'
-              : '${winningRound.round}회 당첨번호를 등록했어요',
-        ),
-        duration: const Duration(seconds: 1),
+        content: Text(message),
+        duration: Duration(seconds: hasWarning ? 4 : 1),
       ),
-    );
-  }
-
-  Future<void> _refreshSavedNumberResultsForRound(
-    String userId,
-    LottoWinningRound winningRound,
-  ) async {
-    final summary = await _savedNumbersController.refreshResults(winningRound);
-    if (!mounted || currentUserId != userId || summary == null) return;
-
-    await _notificationRepository.createWinningResultNotification(
-      userId: userId,
-      round: winningRound.round,
-      savedNumbersCount: summary.savedNumbersCount,
-      bestResultStatus: summary.bestResultStatus,
     );
   }
 
