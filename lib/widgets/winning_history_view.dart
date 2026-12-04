@@ -56,14 +56,6 @@ class _WinningRoundCard extends StatelessWidget {
               ...winningRound.numbers.map(
                 (number) => HistoryNumberBall(number: number),
               ),
-              // Expanded(
-              //   child: Row(
-              //     // mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              //     children: [
-              //     ],
-              //   ),
-              // ),
-              // const SizedBox(width: 24),
               const Text(
                 '+',
                 style: TextStyle(
@@ -72,7 +64,6 @@ class _WinningRoundCard extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              // const SizedBox(width: 24),
               HistoryNumberBall(number: winningRound.bonusNumber),
             ],
           ),

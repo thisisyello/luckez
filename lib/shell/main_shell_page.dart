@@ -172,7 +172,7 @@ class _MainShellPageState extends State<MainShellPage> {
       _showComingSoonMessage('저장한 번호를 수정했어요');
       return true;
     } catch (_) {
-      // The edit dialog retains the input and displays the failure.
+      // 수정 다이얼로그에서 입력값을 유지하고 실패 안내를 표시합니다.
       return false;
     }
   }

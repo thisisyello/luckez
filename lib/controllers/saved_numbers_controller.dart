@@ -177,7 +177,7 @@ class SavedNumbersController extends ChangeNotifier {
     if (targets.isEmpty) return null;
     var best = LottoResultStatus.notWon;
 
-    // Snapshot the target list: repository writes can emit new stream values.
+    // 저장 중 스트림이 갱신될 수 있으므로 처리할 목록을 미리 복사해 둡니다.
     for (final number in targets) {
       if (!_isCurrent(generation)) return null;
       final updated = _applyResult(number, winningRound, checkedAt)
