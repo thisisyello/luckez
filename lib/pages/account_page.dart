@@ -14,7 +14,8 @@ import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
-import 'package:luckez/widgets/app_card.dart';
+import 'package:luckez/widgets/account/account_profile_card.dart';
+import 'package:luckez/widgets/account/account_activity_menu.dart';
 
 typedef WinningRoundSubmitted = Future<void> Function(
   LottoWinningRound winningRound,
@@ -183,7 +184,7 @@ class _AccountPageContentState extends State<AccountPageContent> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           children: [
-            _AccountProfileCard(
+            AccountProfileCard(
               isLoggedIn: widget.isLoggedIn,
               displayName: currentDisplayName,
               email: widget.currentUserEmail,
@@ -213,16 +214,16 @@ class _AccountPageContentState extends State<AccountPageContent> {
                 ),
                 const SizedBox(height: 10),
               ],
-              const _AccountSectionTitle(title: '나의 번호'),
-              _AccountActivityMenu(
+              const AccountSectionTitle(title: '나의 번호'),
+              AccountActivityMenu(
                 items: [
-                  _AccountActivityMenuItemData(
+                  AccountActivityMenuItemData(
                     icon: Icons.confirmation_number_outlined,
                     title: '저장한 번호',
                     trailingText: '${widget.savedNumbersCount}개',
                     onTap: _openSavedNumbers,
                   ),
-                  _AccountActivityMenuItemData(
+                  AccountActivityMenuItemData(
                     icon: Icons.shopping_bag_outlined,
                     title: '구매한 번호',
                     trailingText: '${widget.purchasedNumbersCount}개',
@@ -231,20 +232,20 @@ class _AccountPageContentState extends State<AccountPageContent> {
                 ],
               ),
               const SizedBox(height: 18),
-              const _AccountSectionTitle(title: '나의 활동'),
-              _AccountActivityMenu(
+              const AccountSectionTitle(title: '나의 활동'),
+              AccountActivityMenu(
                 items: [
-                  _AccountActivityMenuItemData(
+                  AccountActivityMenuItemData(
                     icon: Icons.article_outlined,
                     title: '내가 쓴 글',
                     onTap: () => _openMyPostsPage(context),
                   ),
-                  _AccountActivityMenuItemData(
+                  AccountActivityMenuItemData(
                     icon: Icons.mode_comment_outlined,
                     title: '내 댓글',
                     onTap: () => _openMyCommentsPage(context),
                   ),
-                  _AccountActivityMenuItemData(
+                  AccountActivityMenuItemData(
                     icon: Icons.favorite_border,
                     title: '내가 좋아요한 글',
                     onTap: () => _openLikedPostsPage(context),
@@ -454,265 +455,6 @@ class _AccountPageContentState extends State<AccountPageContent> {
               ),
             );
           },
-        ),
-      ),
-    );
-  }
-}
-
-class _AccountProfileCard extends StatelessWidget {
-  const _AccountProfileCard({
-    required this.isLoggedIn,
-    required this.displayName,
-    required this.email,
-    required this.photoUrl,
-    required this.onTap,
-  });
-
-  final bool isLoggedIn;
-  final String? displayName;
-  final String? email;
-  final String? photoUrl;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final title = isLoggedIn
-        ? _displayText(displayName) ?? _displayText(email) ?? '익명'
-        : '로그인이 필요해요';
-    final subtitle = isLoggedIn
-        ? _displayText(email) ?? '내 정보를 확인할 수 있어요'
-        : '번호 저장과 내 번호 확인은 로그인 후 사용할 수 있어요';
-
-    return Material(
-      color: surfaceColor,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: AppCard(
-          showShadow: false,
-          child: Row(
-            children: [
-              _AccountProfileAvatar(photoUrl: isLoggedIn ? photoUrl : null),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: blackColor,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: greyColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (isLoggedIn) ...[
-                const SizedBox(width: 8),
-                const Icon(
-                  Icons.chevron_right,
-                  color: greyColor,
-                  size: 20,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  String? _displayText(String? value) {
-    final trimmed = value?.trim();
-
-    if (trimmed == null || trimmed.isEmpty) {
-      return null;
-    }
-
-    return trimmed;
-  }
-}
-
-class _AccountProfileAvatar extends StatelessWidget {
-  const _AccountProfileAvatar({required this.photoUrl});
-
-  final String? photoUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = photoUrl?.trim();
-
-    if (url != null && url.isNotEmpty) {
-      return ClipOval(
-        child: Image.network(
-          url,
-          width: 44,
-          height: 44,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const _FallbackAccountAvatar(),
-        ),
-      );
-    }
-
-    return const _FallbackAccountAvatar();
-  }
-}
-
-class _FallbackAccountAvatar extends StatelessWidget {
-  const _FallbackAccountAvatar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: mainColor.withValues(alpha: 0.12),
-      ),
-      child: const Icon(
-        Icons.account_circle_outlined,
-        color: mainColor,
-        size: 28,
-      ),
-    );
-  }
-}
-
-class _AccountSectionTitle extends StatelessWidget {
-  const _AccountSectionTitle({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-      child: Row(
-        children: [
-          const Expanded(child: Divider(color: Color(0xffE8E8E8))),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: greyColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const Expanded(child: Divider(color: Color(0xffE8E8E8))),
-        ],
-      ),
-    );
-  }
-}
-
-class _AccountActivityMenuItemData {
-  const _AccountActivityMenuItemData({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.trailingText,
-  });
-
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-  final String? trailingText;
-}
-
-class _AccountActivityMenu extends StatelessWidget {
-  const _AccountActivityMenu({required this.items});
-
-  final List<_AccountActivityMenuItemData> items;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      showShadow: false,
-      child: Column(
-        children: [
-          for (var index = 0; index < items.length; index++) ...[
-            _AccountActivityMenuItem(item: items[index]),
-            if (index != items.length - 1)
-              const Divider(
-                height: 1,
-                indent: 56,
-                color: Color(0xffEEEEEE),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _AccountActivityMenuItem extends StatelessWidget {
-  const _AccountActivityMenuItem({required this.item});
-
-  final _AccountActivityMenuItemData item;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: item.onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        child: Row(
-          children: [
-            Icon(
-              item.icon,
-              color: textPrimaryColor,
-              size: 20,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Text(
-                item.title,
-                style: const TextStyle(
-                  color: blackColor,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            if (item.trailingText != null) ...[
-              Text(
-                item.trailingText!,
-                style: const TextStyle(
-                  color: greyColor,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            const Icon(
-              Icons.chevron_right,
-              color: greyColor,
-              size: 20,
-            ),
-          ],
         ),
       ),
     );

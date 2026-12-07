@@ -4,7 +4,9 @@ import 'package:luckez/services/auth_service.dart';
 import 'package:luckez/services/auth_input_validator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
-import 'package:luckez/widgets/app_card.dart';
+import 'package:luckez/widgets/account/name_edit_dialog.dart';
+import 'package:luckez/widgets/account/profile_summary_card.dart';
+import 'package:luckez/widgets/account/profile_details_card.dart';
 
 typedef DisplayNameSubmitted = Future<void> Function(String displayName);
 
@@ -68,65 +70,17 @@ class _ProfilePageState extends State<ProfilePage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
             children: [
-              AppCard(
-                showShadow: false,
-                child: Column(
-                  children: [
-                    _ProfileAvatar(photoUrl: widget.photoUrl, size: 72),
-                    const SizedBox(height: 14),
-                    Text(
-                      name,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: blackColor,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      emailText,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: greyColor,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextButton.icon(
-                      onPressed:
-                          isSubmitting ? null : () => _openNameEditDialog(name),
-                      icon: const Icon(Icons.edit_outlined, size: 17),
-                      label: const Text('이름 수정'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: mainColor,
-                        textStyle: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              ProfileSummaryCard(
+                name: name,
+                email: emailText,
+                photoUrl: widget.photoUrl,
+                onEditName:
+                    isSubmitting ? null : () => _openNameEditDialog(name),
               ),
               const SizedBox(height: 14),
-              AppCard(
-                padding: EdgeInsets.zero,
-                showShadow: false,
-                child: Column(
-                  children: [
-                    _ProfileInfoRow(
-                      label: '회원 등급',
-                      value: widget.role == 'admin' ? '관리자' : '일반 회원',
-                    ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                    _ProfileInfoRow(
-                      label: '사용자 ID',
-                      value: widget.userId,
-                    ),
-                  ],
-                ),
+              ProfileDetailsCard(
+                role: widget.role,
+                userId: widget.userId,
               ),
               const SizedBox(height: 18),
               Center(
@@ -171,7 +125,7 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _openNameEditDialog(String currentName) async {
     final updatedName = await showDialog<String>(
       context: context,
-      builder: (_) => _NameEditDialog(initialName: currentName),
+      builder: (_) => NameEditDialog(initialName: currentName),
     );
 
     final trimmedName = updatedName?.trim();
@@ -226,152 +180,5 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     return trimmed;
-  }
-}
-
-class _NameEditDialog extends StatefulWidget {
-  const _NameEditDialog({required this.initialName});
-
-  final String initialName;
-
-  @override
-  State<_NameEditDialog> createState() => _NameEditDialogState();
-}
-
-class _NameEditDialogState extends State<_NameEditDialog> {
-  late final TextEditingController controller;
-
-  @override
-  void initState() {
-    super.initState();
-    controller = TextEditingController(text: widget.initialName);
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('이름 수정'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-        decoration: const InputDecoration(
-          labelText: '이름',
-          hintText: '표시할 이름을 입력하세요',
-        ),
-        onSubmitted: (value) => Navigator.pop(context, value.trim()),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('취소'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, controller.text.trim()),
-          child: const Text('저장'),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({
-    required this.photoUrl,
-    required this.size,
-  });
-
-  final String? photoUrl;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = photoUrl?.trim();
-
-    if (url != null && url.isNotEmpty) {
-      return ClipOval(
-        child: Image.network(
-          url,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _FallbackAvatar(size: size),
-        ),
-      );
-    }
-
-    return _FallbackAvatar(size: size);
-  }
-}
-
-class _FallbackAvatar extends StatelessWidget {
-  const _FallbackAvatar({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: mainColor.withValues(alpha: 0.12),
-      ),
-      child: Icon(
-        Icons.account_circle_outlined,
-        color: mainColor,
-        size: size * 0.56,
-      ),
-    );
-  }
-}
-
-class _ProfileInfoRow extends StatelessWidget {
-  const _ProfileInfoRow({
-    required this.label,
-    required this.value,
-  });
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      child: Row(
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: greyColor,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: blackColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
