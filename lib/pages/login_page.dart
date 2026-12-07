@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:luckez/pages/account_page.dart';
+import 'package:luckez/models/auth_callbacks.dart';
 import 'package:luckez/pages/password_reset_page.dart';
 import 'package:luckez/services/auth_service.dart';
 import 'package:luckez/theme/app_colors.dart';
@@ -15,7 +15,7 @@ class LoginPage extends StatefulWidget {
   });
 
   final EmailPasswordSubmitted onSubmit;
-  final VoidCallback onGooglePressed;
+  final GoogleAuthSubmitted onGooglePressed;
   final VoidCallback onSignUpPressed;
 
   @override
@@ -25,6 +25,8 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  bool isSubmitting = false;
+  bool isGoogleSubmitting = false;
 
   @override
   void dispose() {
@@ -33,11 +35,31 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void _submit() {
-    widget.onSubmit(
-      emailController.text.trim(),
-      passwordController.text,
-    );
+  Future<void> _submit() => _authenticate(() => widget.onSubmit(
+        emailController.text.trim(),
+        passwordController.text,
+      ));
+
+  Future<void> _authenticate(Future<bool> Function() action,
+      {bool google = false}) async {
+    if (isSubmitting) return;
+    setState(() {
+      isSubmitting = true;
+      isGoogleSubmitting = google;
+    });
+    try {
+      final success = await action();
+      if (mounted && success && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSubmitting = false;
+          isGoogleSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
@@ -58,13 +80,18 @@ class _LoginPageState extends State<LoginPage> {
                   SocialAuthButton(
                     icon: Icons.g_mobiledata,
                     label: 'Google로 로그인하기',
-                    onPressed: widget.onGooglePressed,
+                    isLoading: isGoogleSubmitting,
+                    onPressed: isSubmitting
+                        ? null
+                        : () =>
+                            _authenticate(widget.onGooglePressed, google: true),
                   ),
                   const SizedBox(height: 16),
                   const AuthDivider(label: '이메일 로그인'),
                   const SizedBox(height: 16),
                   AuthTextField(
                     controller: emailController,
+                    enabled: !isSubmitting,
                     label: '이메일',
                     keyboardType: TextInputType.emailAddress,
                     onSubmitted: (_) => _submit(),
@@ -72,6 +99,7 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: 10),
                   AuthPasswordField(
                     controller: passwordController,
+                    enabled: !isSubmitting,
                     label: '비밀번호',
                     onSubmitted: (_) => _submit(),
                   ),
@@ -79,24 +107,27 @@ class _LoginPageState extends State<LoginPage> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PasswordResetPage(
-                              initialEmail: emailController.text.trim(),
-                              onSubmit: (email) =>
-                                  AuthService().sendPasswordResetEmail(email),
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: isSubmitting
+                          ? null
+                          : () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PasswordResetPage(
+                                    initialEmail: emailController.text.trim(),
+                                    onSubmit: (email) => AuthService()
+                                        .sendPasswordResetEmail(email),
+                                  ),
+                                ),
+                              );
+                            },
                       child: const Text('비밀번호를 잊으셨나요?'),
                     ),
                   ),
                   const SizedBox(height: 8),
                   PrimaryAuthButton(
                     label: '로그인',
-                    onPressed: _submit,
+                    isLoading: isSubmitting && !isGoogleSubmitting,
+                    onPressed: isSubmitting ? null : _submit,
                   ),
                 ],
               ),
@@ -104,7 +135,7 @@ class _LoginPageState extends State<LoginPage> {
               AuthSwitchText(
                 text: '계정이 없나요?',
                 actionText: '회원가입',
-                onPressed: widget.onSignUpPressed,
+                onPressed: isSubmitting ? null : widget.onSignUpPressed,
               ),
             ],
           ),

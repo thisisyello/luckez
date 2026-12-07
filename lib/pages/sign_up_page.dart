@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:luckez/pages/account_page.dart';
+import 'package:luckez/models/auth_callbacks.dart';
 import 'package:luckez/services/auth_input_validator.dart';
 import 'package:luckez/services/auth_error_messages.dart';
 import 'package:luckez/theme/app_colors.dart';
@@ -14,7 +14,7 @@ class SignUpPage extends StatefulWidget {
     required this.onLoginPressed,
   });
 
-  final VoidCallback onGooglePressed;
+  final GoogleAuthSubmitted onGooglePressed;
   final EmailSignUpSubmitted onEmailSubmit;
   final VoidCallback onLoginPressed;
 
@@ -31,6 +31,8 @@ class _SignUpPageState extends State<SignUpPage> {
   final passwordConfirmController = TextEditingController();
   String? errorText;
   bool hasSubmitted = false;
+  bool isSubmitting = false;
+  bool isGoogleSubmitting = false;
 
   String? get passwordConfirmError {
     final confirmation = passwordConfirmController.text;
@@ -55,7 +57,8 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (isSubmitting) return;
     final displayName = nameController.text.trim();
     final email = emailController.text.trim();
     final password = passwordController.text;
@@ -82,7 +85,30 @@ class _SignUpPageState extends State<SignUpPage> {
     setState(() {
       errorText = null;
     });
-    widget.onEmailSubmit(displayName, email, password);
+    await _authenticate(
+        () => widget.onEmailSubmit(displayName, email, password));
+  }
+
+  Future<void> _authenticate(Future<bool> Function() action,
+      {bool google = false}) async {
+    if (isSubmitting) return;
+    setState(() {
+      isSubmitting = true;
+      isGoogleSubmitting = google;
+    });
+    try {
+      final success = await action();
+      if (mounted && success && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSubmitting = false;
+          isGoogleSubmitting = false;
+        });
+      }
+    }
   }
 
   @override
@@ -105,13 +131,18 @@ class _SignUpPageState extends State<SignUpPage> {
                     SocialAuthButton(
                       icon: Icons.g_mobiledata,
                       label: 'Google로 가입하기',
-                      onPressed: widget.onGooglePressed,
+                      isLoading: isGoogleSubmitting,
+                      onPressed: isSubmitting
+                          ? null
+                          : () => _authenticate(widget.onGooglePressed,
+                              google: true),
                     ),
                     const SizedBox(height: 16),
                     const AuthDivider(label: '이메일 가입'),
                     const SizedBox(height: 16),
                     AuthTextField(
                       controller: nameController,
+                      enabled: !isSubmitting,
                       label: '이름',
                       textInputAction: TextInputAction.done,
                       onSubmitted: (_) => _submit(),
@@ -119,6 +150,7 @@ class _SignUpPageState extends State<SignUpPage> {
                     const SizedBox(height: 10),
                     AuthTextField(
                       controller: emailController,
+                      enabled: !isSubmitting,
                       label: '이메일',
                       keyboardType: TextInputType.emailAddress,
                       onSubmitted: (_) => _submit(),
@@ -126,6 +158,7 @@ class _SignUpPageState extends State<SignUpPage> {
                     const SizedBox(height: 10),
                     AuthPasswordField(
                       controller: passwordController,
+                      enabled: !isSubmitting,
                       label: '비밀번호',
                       onChanged: _onPasswordChanged,
                       onSubmitted: (_) => _submit(),
@@ -133,6 +166,7 @@ class _SignUpPageState extends State<SignUpPage> {
                     const SizedBox(height: 10),
                     AuthPasswordField(
                       controller: passwordConfirmController,
+                      enabled: !isSubmitting,
                       label: '비밀번호 확인',
                       onChanged: _onPasswordChanged,
                       errorText: passwordConfirmError,
@@ -152,7 +186,8 @@ class _SignUpPageState extends State<SignUpPage> {
                     const SizedBox(height: 14),
                     PrimaryAuthButton(
                       label: '이메일로 가입하기',
-                      onPressed: _submit,
+                      isLoading: isSubmitting && !isGoogleSubmitting,
+                      onPressed: isSubmitting ? null : _submit,
                     ),
                   ],
                 ),
@@ -160,7 +195,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 AuthSwitchText(
                   text: '이미 계정이 있나요?',
                   actionText: '로그인',
-                  onPressed: widget.onLoginPressed,
+                  onPressed: isSubmitting ? null : widget.onLoginPressed,
                 ),
               ],
             ),

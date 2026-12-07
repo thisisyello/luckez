@@ -71,6 +71,7 @@ class AuthPasswordField extends StatefulWidget {
     this.onSubmitted,
     this.onChanged,
     this.errorText,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
@@ -79,6 +80,7 @@ class AuthPasswordField extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final ValueChanged<String>? onChanged;
   final String? errorText;
+  final bool enabled;
 
   @override
   State<AuthPasswordField> createState() => _AuthPasswordFieldState();
@@ -91,6 +93,7 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
   Widget build(BuildContext context) {
     return TextField(
       controller: widget.controller,
+      enabled: widget.enabled,
       textInputAction: widget.textInputAction,
       onSubmitted: widget.onSubmitted,
       onChanged: widget.onChanged,
@@ -106,11 +109,13 @@ class _AuthPasswordFieldState extends State<AuthPasswordField> {
                 : Icons.visibility_outlined,
             color: greyColor,
           ),
-          onPressed: () {
-            setState(() {
-              isPasswordVisible = !isPasswordVisible;
-            });
-          },
+          onPressed: !widget.enabled
+              ? null
+              : () {
+                  setState(() {
+                    isPasswordVisible = !isPasswordVisible;
+                  });
+                },
         ),
       ),
     );
@@ -122,16 +127,19 @@ class PrimaryAuthButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.isLoading = false,
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     return AppButton.primary(
       label: label,
       onPressed: onPressed,
+      isLoading: isLoading,
       height: 54,
     );
   }
@@ -143,11 +151,13 @@ class SocialAuthButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.isLoading = false,
   });
 
   final IconData icon;
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -155,6 +165,7 @@ class SocialAuthButton extends StatelessWidget {
       label: label,
       icon: icon,
       onPressed: onPressed,
+      isLoading: isLoading,
       height: 56,
     );
   }
@@ -200,7 +211,7 @@ class AuthSwitchText extends StatelessWidget {
 
   final String text;
   final String actionText;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

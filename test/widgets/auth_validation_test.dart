@@ -12,10 +12,12 @@ void main() {
     (String, String, String)? submitted;
     await tester.pumpWidget(MaterialApp(
         home: SignUpPage(
-      onGooglePressed: () {},
+      onGooglePressed: () async => false,
       onLoginPressed: () {},
-      onEmailSubmit: (name, email, password) =>
-          submitted = (name, email, password),
+      onEmailSubmit: (name, email, password) async {
+        submitted = (name, email, password);
+        return false;
+      },
     )));
     await tester.enterText(find.byType(TextField).at(0), ' Name ');
     await tester.enterText(find.byType(TextField).at(1), ' user@example.com ');
@@ -35,6 +37,7 @@ void main() {
     await tester.ensureVisible(find.text('이메일로 가입하기'));
     await tester.tap(find.text('이메일로 가입하기'));
     expect(submitted, ('Name', 'user@example.com', ' secret '));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(2), 'changed');
     await tester.pump();
     expect(find.text('비밀번호가 일치하지 않습니다'), findsOneWidget);
@@ -44,9 +47,12 @@ void main() {
     var calls = 0;
     await tester.pumpWidget(MaterialApp(
         home: SignUpPage(
-      onGooglePressed: () {},
+      onGooglePressed: () async => false,
       onLoginPressed: () {},
-      onEmailSubmit: (_, __, ___) => calls++,
+      onEmailSubmit: (_, __, ___) async {
+        calls++;
+        return false;
+      },
     )));
     await tester.enterText(find.byType(TextField).first, '  ');
     await tester.ensureVisible(find.text('이메일로 가입하기'));

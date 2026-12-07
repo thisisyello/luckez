@@ -36,6 +36,7 @@ class MainShellPage extends StatefulWidget {
 class _MainShellPageState extends State<MainShellPage> {
   static const _authValidator = AuthInputValidator();
   static const _authMessages = AuthErrorMessages();
+  bool _isAuthenticating = false;
   final _sessionController = SessionController();
   final _savedNumbersController = SavedNumbersController();
   static final _communityRepository = CommunityRepository();
@@ -391,65 +392,27 @@ class _MainShellPageState extends State<MainShellPage> {
     }
   }
 
-  Future<void> _signInWithGoogle() async {
-    try {
-      await _sessionController.signInWithGoogle();
+  Future<bool> _signInWithGoogle() => _runAuthentication(
+        _sessionController.signInWithGoogle,
+        successMessage: 'Google 계정으로 로그인됐어요',
+        failureMessage: 'Google 로그인에 실패했어요',
+      );
 
-      if (!mounted) {
-        return;
-      }
-
-      _closeAccountFlow();
-      _showComingSoonMessage('Google 계정으로 로그인됐어요');
-    } on AuthCancelledException {
-      return;
-    } on FirebaseAuthException catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      _showComingSoonMessage(_authMessages.authentication(error.code));
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      _showComingSoonMessage('Google 로그인에 실패했어요');
-    }
-  }
-
-  Future<void> _signInWithEmail(String email, String password) async {
+  Future<bool> _signInWithEmail(String email, String password) async {
     final inputError = _authValidator.validateCredentials(email, password);
     if (inputError != null) {
       _showComingSoonMessage(_authMessages.input(inputError));
-      return;
+      return false;
     }
 
-    try {
-      await _sessionController.signInWithEmail(email, password);
-
-      if (!mounted) {
-        return;
-      }
-
-      _closeAccountFlow();
-      _showComingSoonMessage('로그인됐어요');
-    } on FirebaseAuthException catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      _showComingSoonMessage(_authMessages.authentication(error.code));
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      _showComingSoonMessage('로그인에 실패했어요');
-    }
+    return _runAuthentication(
+      () => _sessionController.signInWithEmail(email, password),
+      successMessage: '로그인됐어요',
+      failureMessage: '로그인에 실패했어요',
+    );
   }
 
-  Future<void> _signUpWithEmail(
+  Future<bool> _signUpWithEmail(
     String displayName,
     String email,
     String password,
@@ -457,41 +420,48 @@ class _MainShellPageState extends State<MainShellPage> {
     final nameError = _authValidator.validateDisplayName(displayName);
     if (nameError != null) {
       _showComingSoonMessage(_authMessages.input(nameError));
-      return;
+      return false;
     }
 
     final inputError = _authValidator.validateCredentials(email, password);
     if (inputError != null) {
       _showComingSoonMessage(_authMessages.input(inputError));
-      return;
+      return false;
     }
 
-    try {
-      await _sessionController.signUpWithEmail(displayName, email, password);
-
-      if (!mounted) {
-        return;
-      }
-
-      _closeAccountFlow();
-      _showComingSoonMessage('회원가입이 완료됐어요');
-    } on FirebaseAuthException catch (error) {
-      if (!mounted) {
-        return;
-      }
-
-      _showComingSoonMessage(_authMessages.authentication(error.code));
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      _showComingSoonMessage('회원가입에 실패했어요');
-    }
+    return _runAuthentication(
+      () => _sessionController.signUpWithEmail(displayName, email, password),
+      successMessage: '회원가입이 완료됐어요',
+      failureMessage: '회원가입에 실패했어요',
+    );
   }
 
-  void _closeAccountFlow() {
-    Navigator.of(context).popUntil((route) => route.isFirst);
+  Future<bool> _runAuthentication(
+    Future<void> Function() action, {
+    required String successMessage,
+    required String failureMessage,
+  }) async {
+    // 화면을 나갔다가 다시 진입해도 진행 중인 인증 요청은 중복 실행하지 않습니다.
+    if (_isAuthenticating || !mounted) return false;
+    _isAuthenticating = true;
+    try {
+      await action();
+      if (!mounted) return false;
+      _showComingSoonMessage(successMessage);
+      return true;
+    } on AuthCancelledException {
+      return false;
+    } on FirebaseAuthException catch (error) {
+      if (mounted) {
+        _showComingSoonMessage(_authMessages.authentication(error.code));
+      }
+      return false;
+    } catch (_) {
+      if (mounted) _showComingSoonMessage(failureMessage);
+      return false;
+    } finally {
+      _isAuthenticating = false;
+    }
   }
 
   Future<void> _saveWinningRound(LottoWinningRound winningRound) async {

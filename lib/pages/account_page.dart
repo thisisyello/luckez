@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:luckez/models/auth_callbacks.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
 import 'package:luckez/models/saved_lotto_number.dart';
 import 'package:luckez/pages/liked_posts_page.dart';
@@ -15,12 +16,6 @@ import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
 import 'package:luckez/widgets/app_card.dart';
 
-typedef EmailPasswordSubmitted = void Function(String email, String password);
-typedef EmailSignUpSubmitted = void Function(
-  String displayName,
-  String email,
-  String password,
-);
 typedef WinningRoundSubmitted = Future<void> Function(
   LottoWinningRound winningRound,
 );
@@ -60,7 +55,7 @@ class AccountPage extends StatelessWidget {
   final String? currentUserEmail;
   final String? currentUserPhotoUrl;
   final bool isAdmin;
-  final VoidCallback onGooglePressed;
+  final GoogleAuthSubmitted onGooglePressed;
   final EmailPasswordSubmitted onEmailLoginPressed;
   final EmailSignUpSubmitted onEmailSignUpPressed;
   final DisplayNameSubmitted? onDisplayNameSubmit;
@@ -145,7 +140,7 @@ class AccountPageContent extends StatefulWidget {
   final String? currentUserEmail;
   final String? currentUserPhotoUrl;
   final bool isAdmin;
-  final VoidCallback onGooglePressed;
+  final GoogleAuthSubmitted onGooglePressed;
   final EmailPasswordSubmitted onEmailLoginPressed;
   final EmailSignUpSubmitted onEmailSignUpPressed;
   final DisplayNameSubmitted? onDisplayNameSubmit;
