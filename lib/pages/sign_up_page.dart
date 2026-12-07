@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/pages/account_page.dart';
+import 'package:luckez/services/auth_input_validator.dart';
+import 'package:luckez/services/auth_error_messages.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/auth_form_widgets.dart';
@@ -21,6 +23,8 @@ class SignUpPage extends StatefulWidget {
 }
 
 class _SignUpPageState extends State<SignUpPage> {
+  static const _validator = AuthInputValidator();
+  static const _messages = AuthErrorMessages();
   final nameController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
@@ -30,11 +34,12 @@ class _SignUpPageState extends State<SignUpPage> {
 
   String? get passwordConfirmError {
     final confirmation = passwordConfirmController.text;
-    if ((confirmation.isNotEmpty || hasSubmitted) &&
-        confirmation != passwordController.text) {
-      return '비밀번호가 일치하지 않습니다';
-    }
-    return null;
+    if (confirmation.isEmpty && !hasSubmitted) return null;
+    final error = _validator.validatePasswordConfirmation(
+      passwordController.text,
+      confirmation,
+    );
+    return error == null ? null : _messages.input(error);
   }
 
   void _onPasswordChanged(String _) {
@@ -61,14 +66,16 @@ class _SignUpPageState extends State<SignUpPage> {
       errorText = null;
     });
 
-    if (displayName.isEmpty) {
+    final nameError = _validator.validateDisplayName(displayName);
+    if (nameError != null) {
       setState(() {
-        errorText = '이름을 입력해주세요';
+        errorText = _messages.input(nameError);
       });
       return;
     }
 
-    if (password != passwordConfirm) {
+    if (_validator.validatePasswordConfirmation(password, passwordConfirm) !=
+        null) {
       return;
     }
 

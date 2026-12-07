@@ -1,5 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:luckez/services/auth_input_validator.dart';
+import 'package:luckez/services/auth_error_messages.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
@@ -20,6 +22,8 @@ class PasswordResetPage extends StatefulWidget {
 }
 
 class _PasswordResetPageState extends State<PasswordResetPage> {
+  static const _validator = AuthInputValidator();
+  static const _messages = AuthErrorMessages();
   late final TextEditingController emailController;
   String? emailError;
   String? requestError;
@@ -42,13 +46,9 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
     if (isSubmitting || isSent) return;
 
     final email = emailController.text.trim();
-    final error = email.isEmpty
-        ? '이메일을 입력해주세요'
-        : !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
-            ? '올바른 이메일 주소를 입력해주세요'
-            : null;
+    final error = _validator.validatePasswordResetEmail(email);
     setState(() {
-      emailError = error;
+      emailError = error == null ? null : _messages.input(error);
       requestError = null;
     });
     if (error != null) return;
@@ -59,28 +59,16 @@ class _PasswordResetPageState extends State<PasswordResetPage> {
       if (mounted) setState(() => isSent = true);
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
+      final feedback = _messages.passwordReset(error.code);
       setState(() {
-        switch (error.code) {
-          case 'user-not-found':
-            isSent = true;
-            break;
-          case 'invalid-email':
-            emailError = '올바른 이메일 주소를 입력해주세요';
-            break;
-          case 'too-many-requests':
-            requestError = '요청이 많아요. 잠시 후 다시 시도해주세요';
-            break;
-          case 'network-request-failed':
-            requestError = '인터넷 연결을 확인한 뒤 다시 시도해주세요';
-            break;
-          default:
-            requestError = '메일을 보내지 못했어요. 다시 시도해주세요';
-        }
+        isSent = feedback.isSent;
+        emailError = feedback.emailError;
+        requestError = feedback.requestError;
       });
     } catch (_) {
       if (mounted) {
         setState(() {
-          requestError = '메일을 보내지 못했어요. 다시 시도해주세요';
+          requestError = _messages.passwordReset(null).requestError;
         });
       }
     } finally {

@@ -12,6 +12,8 @@ import 'package:luckez/models/saved_lotto_number.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/repositories/notification_repository.dart';
 import 'package:luckez/services/auth_service.dart';
+import 'package:luckez/services/auth_input_validator.dart';
+import 'package:luckez/services/auth_error_messages.dart';
 import 'package:luckez/pages/account_page.dart';
 import 'package:luckez/pages/community_page.dart';
 import 'package:luckez/pages/lotto_draw_page.dart';
@@ -32,6 +34,8 @@ class MainShellPage extends StatefulWidget {
 }
 
 class _MainShellPageState extends State<MainShellPage> {
+  static const _authValidator = AuthInputValidator();
+  static const _authMessages = AuthErrorMessages();
   final _sessionController = SessionController();
   final _savedNumbersController = SavedNumbersController();
   static final _communityRepository = CommunityRepository();
@@ -404,7 +408,7 @@ class _MainShellPageState extends State<MainShellPage> {
         return;
       }
 
-      _showComingSoonMessage(_authErrorMessage(error));
+      _showComingSoonMessage(_authMessages.authentication(error.code));
     } catch (_) {
       if (!mounted) {
         return;
@@ -415,8 +419,9 @@ class _MainShellPageState extends State<MainShellPage> {
   }
 
   Future<void> _signInWithEmail(String email, String password) async {
-    if (email.isEmpty || password.isEmpty) {
-      _showComingSoonMessage('이메일과 비밀번호를 입력해주세요');
+    final inputError = _authValidator.validateCredentials(email, password);
+    if (inputError != null) {
+      _showComingSoonMessage(_authMessages.input(inputError));
       return;
     }
 
@@ -434,7 +439,7 @@ class _MainShellPageState extends State<MainShellPage> {
         return;
       }
 
-      _showComingSoonMessage(_authErrorMessage(error));
+      _showComingSoonMessage(_authMessages.authentication(error.code));
     } catch (_) {
       if (!mounted) {
         return;
@@ -449,13 +454,15 @@ class _MainShellPageState extends State<MainShellPage> {
     String email,
     String password,
   ) async {
-    if (displayName.trim().isEmpty) {
-      _showComingSoonMessage('이름을 입력해주세요');
+    final nameError = _authValidator.validateDisplayName(displayName);
+    if (nameError != null) {
+      _showComingSoonMessage(_authMessages.input(nameError));
       return;
     }
 
-    if (email.isEmpty || password.isEmpty) {
-      _showComingSoonMessage('이메일과 비밀번호를 입력해주세요');
+    final inputError = _authValidator.validateCredentials(email, password);
+    if (inputError != null) {
+      _showComingSoonMessage(_authMessages.input(inputError));
       return;
     }
 
@@ -473,7 +480,7 @@ class _MainShellPageState extends State<MainShellPage> {
         return;
       }
 
-      _showComingSoonMessage(_authErrorMessage(error));
+      _showComingSoonMessage(_authMessages.authentication(error.code));
     } catch (_) {
       if (!mounted) {
         return;
@@ -510,27 +517,6 @@ class _MainShellPageState extends State<MainShellPage> {
         duration: Duration(seconds: hasWarning ? 4 : 1),
       ),
     );
-  }
-
-  String _authErrorMessage(FirebaseAuthException error) {
-    switch (error.code) {
-      case 'invalid-email':
-        return '이메일 형식을 확인해주세요';
-      case 'user-disabled':
-        return '사용할 수 없는 계정입니다';
-      case 'user-not-found':
-      case 'wrong-password':
-      case 'invalid-credential':
-        return '이메일 또는 비밀번호를 확인해주세요';
-      case 'email-already-in-use':
-        return '이미 가입된 이메일입니다';
-      case 'weak-password':
-        return '비밀번호는 6자 이상으로 입력해주세요';
-      case 'too-many-requests':
-        return '잠시 후 다시 시도해주세요';
-      default:
-        return '인증 처리에 실패했어요';
-    }
   }
 
   void _showComingSoonMessage(String message) {

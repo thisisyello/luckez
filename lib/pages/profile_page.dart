@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/pages/account_deletion_page.dart';
 import 'package:luckez/services/auth_service.dart';
+import 'package:luckez/services/auth_input_validator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_card.dart';
@@ -30,6 +31,7 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
+  static const _validator = AuthInputValidator();
   late String? displayName;
   bool isSubmitting = false;
 
@@ -175,7 +177,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final trimmedName = updatedName?.trim();
 
     if (trimmedName == null ||
-        trimmedName.isEmpty ||
+        _validator.validateDisplayName(trimmedName) != null ||
         trimmedName == displayName) {
       return;
     }

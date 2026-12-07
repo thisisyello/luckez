@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:luckez/services/auth_service.dart';
+import 'package:luckez/services/auth_input_validator.dart';
+import 'package:luckez/services/auth_error_messages.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_button.dart';
@@ -21,6 +23,8 @@ class AccountDeletionPage extends StatefulWidget {
 }
 
 class _AccountDeletionPageState extends State<AccountDeletionPage> {
+  static const _validator = AuthInputValidator();
+  static const _messages = AuthErrorMessages();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   String? emailError;
@@ -39,12 +43,18 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
     if (isVerifying) return;
     final email = emailController.text.trim();
     final password = passwordController.text;
+    final emailValidation = widget.onGoogleVerify == null
+        ? _validator.validateRequiredEmail(email)
+        : null;
+    final passwordValidation = widget.onGoogleVerify == null
+        ? _validator.validateRequiredPassword(password)
+        : null;
     setState(() {
       emailError =
-          widget.onGoogleVerify == null && email.isEmpty ? '이메일을 입력해주세요' : null;
-      passwordError = widget.onGoogleVerify == null && password.isEmpty
-          ? '비밀번호를 입력해주세요'
-          : null;
+          emailValidation == null ? null : _messages.input(emailValidation);
+      passwordError = passwordValidation == null
+          ? null
+          : _messages.input(passwordValidation);
       requestError = null;
     });
     if (emailError != null || passwordError != null) return;
@@ -84,24 +94,17 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
       setState(() {
-        requestError = switch (error.code) {
-          'user-mismatch' => widget.onGoogleVerify != null
-              ? '현재 로그인한 Google 계정을 선택해주세요'
-              : '현재 로그인한 계정의 이메일을 입력해주세요',
-          'popup-blocked' => '팝업을 허용한 뒤 다시 시도해주세요',
-          'password-provider-required' => 'Google 가입 계정은 Google 재인증이 필요해요',
-          'wrong-password' ||
-          'invalid-credential' ||
-          'invalid-email' =>
-            '이메일 또는 비밀번호를 확인해주세요',
-          'too-many-requests' => '잠시 후 다시 시도해주세요',
-          'network-request-failed' => '인터넷 연결을 확인해주세요',
-          _ => '본인 확인에 실패했어요. 다시 시도해주세요',
-        };
+        requestError = _messages.reauthentication(
+          error.code,
+          useGoogle: widget.onGoogleVerify != null,
+        );
       });
     } catch (_) {
       if (mounted) {
-        setState(() => requestError = '본인 확인에 실패했어요. 다시 시도해주세요');
+        setState(() => requestError = _messages.reauthentication(
+              null,
+              useGoogle: widget.onGoogleVerify != null,
+            ));
       }
     } finally {
       if (mounted) setState(() => isVerifying = false);
@@ -187,8 +190,7 @@ class _AccountDeletionPageState extends State<AccountDeletionPage> {
               ],
               const SizedBox(height: 14),
               AppButton.danger(
-                label:
-                    widget.onGoogleVerify != null ? 'Google로 본인 확인' : '탈퇴',
+                label: widget.onGoogleVerify != null ? 'Google로 본인 확인' : '탈퇴',
                 icon: widget.onGoogleVerify != null ? Icons.g_mobiledata : null,
                 height: 54,
                 isLoading: isVerifying,
