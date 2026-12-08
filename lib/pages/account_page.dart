@@ -2,13 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:luckez/models/auth_callbacks.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
 import 'package:luckez/models/saved_lotto_number.dart';
+import 'package:luckez/navigation/auth_flow.dart';
 import 'package:luckez/pages/liked_posts_page.dart';
-import 'package:luckez/pages/login_page.dart';
 import 'package:luckez/pages/my_comments_page.dart';
 import 'package:luckez/pages/my_posts_page.dart';
 import 'package:luckez/pages/profile_page.dart';
 import 'package:luckez/pages/purchased_numbers_page.dart';
-import 'package:luckez/pages/sign_up_page.dart';
 import 'package:luckez/pages/winning_round_admin_page.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/theme/app_colors.dart';
@@ -196,14 +195,14 @@ class _AccountPageContentState extends State<AccountPageContent> {
               AppButton.primary(
                 icon: Icons.login,
                 label: '로그인',
-                onPressed: () => _openLoginPage(context),
+                onPressed: () => _openAuthFlow(context, AuthScreen.login),
                 height: 54,
               ),
               const SizedBox(height: 10),
               AppButton.neutral(
                 icon: Icons.person_add_alt_1_outlined,
                 label: '회원가입',
-                onPressed: () => _openSignUpPage(context),
+                onPressed: () => _openAuthFlow(context, AuthScreen.signUp),
                 height: 54,
               ),
             ] else ...[
@@ -376,36 +375,12 @@ class _AccountPageContentState extends State<AccountPageContent> {
     );
   }
 
-  void _openLoginPage(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => LoginPage(
-          onSubmit: widget.onEmailLoginPressed,
-          onGooglePressed: widget.onGooglePressed,
-          onSignUpPressed: () {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(
-                builder: (_) => SignUpPage(
-                  onGooglePressed: widget.onGooglePressed,
-                  onEmailSubmit: widget.onEmailSignUpPressed,
-                  onLoginPressed: () {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(
-                        builder: (_) => LoginPage(
-                          onSubmit: widget.onEmailLoginPressed,
-                          onGooglePressed: widget.onGooglePressed,
-                          onSignUpPressed: () => _openSignUpPage(context),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
+  void _openAuthFlow(BuildContext context, AuthScreen initialScreen) {
+    AuthFlow(
+      onGoogleSubmit: widget.onGooglePressed,
+      onEmailLogin: widget.onEmailLoginPressed,
+      onEmailSignUp: widget.onEmailSignUpPressed,
+    ).open(context, initialScreen: initialScreen);
   }
 
   void _openWinningRoundAdminPage(BuildContext context) {
@@ -423,38 +398,6 @@ class _AccountPageContentState extends State<AccountPageContent> {
           initialRound: initialRound,
           isRoundRegistered: isRegistered,
           onSubmit: onSubmit,
-        ),
-      ),
-    );
-  }
-
-  void _openSignUpPage(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => SignUpPage(
-          onGooglePressed: widget.onGooglePressed,
-          onEmailSubmit: widget.onEmailSignUpPressed,
-          onLoginPressed: () {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(
-                builder: (_) => LoginPage(
-                  onSubmit: widget.onEmailLoginPressed,
-                  onGooglePressed: widget.onGooglePressed,
-                  onSignUpPressed: () {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(
-                        builder: (_) => SignUpPage(
-                          onGooglePressed: widget.onGooglePressed,
-                          onEmailSubmit: widget.onEmailSignUpPressed,
-                          onLoginPressed: () => _openLoginPage(context),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            );
-          },
         ),
       ),
     );
