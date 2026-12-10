@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/auth_callbacks.dart';
 import 'package:luckez/pages/password_reset_page.dart';
-import 'package:luckez/services/auth_service.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/auth_form_widgets.dart';
@@ -12,11 +11,13 @@ class LoginPage extends StatefulWidget {
     required this.onSubmit,
     required this.onGooglePressed,
     required this.onSignUpPressed,
+    required this.onPasswordReset,
   });
 
   final EmailPasswordSubmitted onSubmit;
   final GoogleAuthSubmitted onGooglePressed;
   final VoidCallback onSignUpPressed;
+  final PasswordResetSubmitted onPasswordReset;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -114,8 +115,7 @@ class _LoginPageState extends State<LoginPage> {
                                 MaterialPageRoute<void>(
                                   builder: (_) => PasswordResetPage(
                                     initialEmail: emailController.text.trim(),
-                                    onSubmit: (email) => AuthService()
-                                        .sendPasswordResetEmail(email),
+                                    onSubmit: widget.onPasswordReset,
                                   ),
                                 ),
                               );

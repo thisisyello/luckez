@@ -1,28 +1,44 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:luckez/models/session_state.dart';
 import 'package:luckez/pages/account_page.dart';
 import 'package:luckez/pages/login_page.dart';
 import 'package:luckez/pages/profile_page.dart';
 import 'package:luckez/widgets/account/name_edit_dialog.dart';
 import 'package:luckez/widgets/account/profile_summary_card.dart';
 
-AccountPage account({bool loggedIn = true, VoidCallback? onSaved}) =>
-    AccountPage(
-      isLoggedIn: loggedIn,
-      savedNumbersCount: 3,
-      purchasedNumbersCount: 1,
-      savedNumbers: const [],
-      currentUserId: loggedIn ? 'user-id' : null,
-      currentUserName: loggedIn ? 'Original' : null,
-      currentUserEmail: loggedIn ? 'user@example.com' : null,
-      currentUserPhotoUrl: null,
-      isAdmin: false,
-      onGooglePressed: () async => false,
-      onEmailLoginPressed: (_, __) async => false,
-      onEmailSignUpPressed: (_, __, ___) async => false,
-      onDisplayNameSubmit: (_) async {},
-      onSavedNumbersPressed: onSaved,
-    );
+ValueNotifier<SessionState> testSession({bool loggedIn = true}) {
+  final session = ValueNotifier(loggedIn
+      ? const SessionState(
+          userId: 'user-id', displayName: 'Original', email: 'user@example.com')
+      : const SessionState());
+  addTearDown(session.dispose);
+  return session;
+}
+
+AccountPage account({bool loggedIn = true, VoidCallback? onSaved}) {
+  final session = testSession(loggedIn: loggedIn);
+  return AccountPage(
+    session: session,
+    savedNumbersCount: 3,
+    purchasedNumbersCount: 1,
+    savedNumbers: const [],
+    onGooglePressed: () async => false,
+    onEmailLoginPressed: (_, __) async => false,
+    onEmailSignUpPressed: (_, __, ___) async => false,
+    onPasswordReset: (_) async {},
+    onPasswordReauthenticate: (_, __) async {},
+    onGoogleReauthenticate: () async {},
+    onDisplayNameSubmit: (name) async {
+      session.value = SessionState(
+        userId: session.value.userId,
+        displayName: name,
+        email: session.value.email,
+      );
+    },
+    onSavedNumbersPressed: onSaved,
+  );
+}
 
 void main() {
   testWidgets('Guest account still opens the login page', (tester) async {
@@ -72,10 +88,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         home: ProfilePage(
       userId: 'user-id',
-      displayName: 'Original',
-      email: 'user@example.com',
-      photoUrl: null,
-      role: 'user',
+      session: testSession(),
+      onPasswordReauthenticate: (_, __) async {},
+      onGoogleReauthenticate: () async {},
       onDisplayNameSubmit: (_) async => throw Exception('failed'),
     )));
     await tester.tap(find.text('이름 수정'));

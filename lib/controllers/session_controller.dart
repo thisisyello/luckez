@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:luckez/models/user_profile.dart';
+import 'package:luckez/models/session_state.dart';
 import 'package:luckez/repositories/user_repository.dart';
 import 'package:luckez/services/auth_service.dart';
 
-class SessionController extends ChangeNotifier {
+class SessionController extends ChangeNotifier
+    implements ValueListenable<SessionState> {
   SessionController({AuthService? authService, UserRepository? userRepository})
       : _authService = authService ?? AuthService(),
         _userRepository = userRepository ?? UserRepository();
@@ -39,6 +41,22 @@ class SessionController extends ChangeNotifier {
   }
 
   String? get photoUrl => _nonBlank(_profile?.photoUrl) ?? _user?.photoURL;
+
+  @override
+  SessionState get value {
+    // 화면에는 별도 복사본 대신 세션 원본에서 계산한 읽기 전용 상태를 전달합니다.
+    final providers = _user?.providerData ?? const <UserInfo>[];
+    return SessionState(
+      userId: userId,
+      displayName: displayName,
+      email: email,
+      photoUrl: photoUrl,
+      role: isAdmin ? 'admin' : 'user',
+      useGoogleReauthentication:
+          providers.any((item) => item.providerId == 'google.com') &&
+              !providers.any((item) => item.providerId == 'password'),
+    );
+  }
 
   String? _nonBlank(String? value) {
     final text = value?.trim();
@@ -84,6 +102,11 @@ class SessionController extends ChangeNotifier {
 
   bool _isCurrent(int generation) => !_isDisposed && generation == _generation;
 
+  bool _isCurrentUser(int generation, String uid) =>
+      _isCurrent(generation) &&
+      userId == uid &&
+      _authService.currentUser?.uid == uid;
+
   Future<void> _ensureProfile(User user, int generation) async {
     try {
       await _userRepository.ensureUserProfile(user);
@@ -119,14 +142,45 @@ class SessionController extends ChangeNotifier {
 
   Future<void> signOut() => _authService.signOut();
 
+  Future<void> sendPasswordResetEmail(String email) {
+    if (_isDisposed) throw StateError('Session is disposed.');
+    return _authService.sendPasswordResetEmail(email);
+  }
+
+  Future<void> reauthenticateWithPassword(String email, String password) =>
+      _reauthenticate(
+        () => _authService.reauthenticateWithPassword(email, password),
+      );
+
+  Future<void> reauthenticateWithGoogle() =>
+      _reauthenticate(_authService.reauthenticateWithGoogle);
+
+  Future<void> _reauthenticate(Future<void> Function() action) async {
+    final uid = userId;
+    if (_isDisposed || uid == null || _authService.currentUser?.uid != uid) {
+      throw StateError('User is not signed in.');
+    }
+    final generation = _generation;
+    await action();
+    if (!_isCurrentUser(generation, uid)) {
+      throw StateError('Session changed during reauthentication.');
+    }
+  }
+
   Future<void> updateDisplayName(String name) async {
     final uid = userId;
-    if (uid == null) throw StateError('User is not signed in.');
+    if (_isDisposed || uid == null || _authService.currentUser?.uid != uid) {
+      throw StateError('User is not signed in.');
+    }
     final generation = _generation;
     await _authService.updateDisplayName(name);
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrentUser(generation, uid)) {
+      throw StateError('Session changed during update.');
+    }
     await _userRepository.updateDisplayName(userId: uid, displayName: name);
-    if (!_isCurrent(generation)) return;
+    if (!_isCurrentUser(generation, uid)) {
+      throw StateError('Session changed during update.');
+    }
     _user = _authService.currentUser;
     _profile = _profile?.copyWith(displayName: name);
     notifyListeners();

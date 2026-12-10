@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:luckez/models/session_state.dart';
 import 'package:luckez/models/auth_callbacks.dart';
 import 'package:luckez/models/lotto_winning_round.dart';
 import 'package:luckez/models/saved_lotto_number.dart';
@@ -25,18 +27,16 @@ typedef DisplayNameSubmitted = Future<void> Function(String displayName);
 class AccountPage extends StatelessWidget {
   const AccountPage({
     super.key,
-    required this.isLoggedIn,
+    required this.session,
     required this.savedNumbersCount,
     required this.purchasedNumbersCount,
     required this.savedNumbers,
-    required this.currentUserId,
-    required this.currentUserName,
-    required this.currentUserEmail,
-    required this.currentUserPhotoUrl,
-    required this.isAdmin,
     required this.onGooglePressed,
     required this.onEmailLoginPressed,
     required this.onEmailSignUpPressed,
+    required this.onPasswordReset,
+    required this.onPasswordReauthenticate,
+    required this.onGoogleReauthenticate,
     this.onDisplayNameSubmit,
     this.onSavedNumbersPressed,
     this.onSignOutPressed,
@@ -46,18 +46,16 @@ class AccountPage extends StatelessWidget {
     this.useBottomSafeArea = true,
   });
 
-  final bool isLoggedIn;
+  final ValueListenable<SessionState> session;
   final int savedNumbersCount;
   final int purchasedNumbersCount;
   final List<SavedLottoNumber> savedNumbers;
-  final String? currentUserId;
-  final String? currentUserName;
-  final String? currentUserEmail;
-  final String? currentUserPhotoUrl;
-  final bool isAdmin;
   final GoogleAuthSubmitted onGooglePressed;
   final EmailPasswordSubmitted onEmailLoginPressed;
   final EmailSignUpSubmitted onEmailSignUpPressed;
+  final PasswordResetSubmitted onPasswordReset;
+  final PasswordReauthenticationSubmitted onPasswordReauthenticate;
+  final GoogleReauthenticationSubmitted onGoogleReauthenticate;
   final DisplayNameSubmitted? onDisplayNameSubmit;
   final VoidCallback? onSavedNumbersPressed;
   final VoidCallback? onSignOutPressed;
@@ -84,44 +82,41 @@ class AccountPage extends StatelessWidget {
         iconTheme: const IconThemeData(color: blackColor),
       ),
       body: AccountPageContent(
-        isLoggedIn: isLoggedIn,
+        session: session,
         savedNumbersCount: savedNumbersCount,
         purchasedNumbersCount: purchasedNumbersCount,
         savedNumbers: savedNumbers,
-        currentUserId: currentUserId,
-        currentUserName: currentUserName,
-        currentUserEmail: currentUserEmail,
-        currentUserPhotoUrl: currentUserPhotoUrl,
-        isAdmin: isAdmin,
         onGooglePressed: onGooglePressed,
         onEmailLoginPressed: onEmailLoginPressed,
         onEmailSignUpPressed: onEmailSignUpPressed,
+        onPasswordReset: onPasswordReset,
+        onPasswordReauthenticate: onPasswordReauthenticate,
+        onGoogleReauthenticate: onGoogleReauthenticate,
         onDisplayNameSubmit: onDisplayNameSubmit,
         onSavedNumbersPressed: onSavedNumbersPressed,
         onSignOutPressed: onSignOutPressed,
         onWinningRoundSubmit: onWinningRoundSubmit,
         initialWinningRound: initialWinningRound,
         isWinningRoundRegistered: isWinningRoundRegistered,
+        useBottomSafeArea: useBottomSafeArea,
       ),
     );
   }
 }
 
-class AccountPageContent extends StatefulWidget {
+class AccountPageContent extends StatelessWidget {
   const AccountPageContent({
     super.key,
-    required this.isLoggedIn,
+    required this.session,
     required this.savedNumbersCount,
     required this.purchasedNumbersCount,
     required this.savedNumbers,
-    required this.currentUserId,
-    required this.currentUserName,
-    required this.currentUserEmail,
-    required this.currentUserPhotoUrl,
-    required this.isAdmin,
     required this.onGooglePressed,
     required this.onEmailLoginPressed,
     required this.onEmailSignUpPressed,
+    required this.onPasswordReset,
+    required this.onPasswordReauthenticate,
+    required this.onGoogleReauthenticate,
     this.onDisplayNameSubmit,
     this.onSavedNumbersPressed,
     this.onSignOutPressed,
@@ -131,18 +126,16 @@ class AccountPageContent extends StatefulWidget {
     this.useBottomSafeArea = true,
   });
 
-  final bool isLoggedIn;
+  final ValueListenable<SessionState> session;
   final int savedNumbersCount;
   final int purchasedNumbersCount;
   final List<SavedLottoNumber> savedNumbers;
-  final String? currentUserId;
-  final String? currentUserName;
-  final String? currentUserEmail;
-  final String? currentUserPhotoUrl;
-  final bool isAdmin;
   final GoogleAuthSubmitted onGooglePressed;
   final EmailPasswordSubmitted onEmailLoginPressed;
   final EmailSignUpSubmitted onEmailSignUpPressed;
+  final PasswordResetSubmitted onPasswordReset;
+  final PasswordReauthenticationSubmitted onPasswordReauthenticate;
+  final GoogleReauthenticationSubmitted onGoogleReauthenticate;
   final DisplayNameSubmitted? onDisplayNameSubmit;
   final VoidCallback? onSavedNumbersPressed;
   final VoidCallback? onSignOutPressed;
@@ -151,172 +144,144 @@ class AccountPageContent extends StatefulWidget {
   final WinningRoundRegisteredCheck? isWinningRoundRegistered;
   final bool useBottomSafeArea;
 
-  @override
-  State<AccountPageContent> createState() => _AccountPageContentState();
-}
-
-class _AccountPageContentState extends State<AccountPageContent> {
   static final _communityRepository = CommunityRepository();
-  late String? currentDisplayName;
-
-  @override
-  void initState() {
-    super.initState();
-    currentDisplayName = widget.currentUserName;
-  }
-
-  @override
-  void didUpdateWidget(AccountPageContent oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    if (oldWidget.currentUserName != widget.currentUserName) {
-      currentDisplayName = widget.currentUserName;
-    }
-  }
+  SessionState get _session => session.value;
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      bottom: widget.useBottomSafeArea,
-      child: PageContentWidth(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-          children: [
-            AccountProfileCard(
-              isLoggedIn: widget.isLoggedIn,
-              displayName: currentDisplayName,
-              email: widget.currentUserEmail,
-              photoUrl: widget.currentUserPhotoUrl,
-              onTap: widget.isLoggedIn ? () => _openProfilePage(context) : null,
-            ),
-            const SizedBox(height: 18),
-            if (!widget.isLoggedIn) ...[
-              AppButton.primary(
-                icon: Icons.login,
-                label: '로그인',
-                onPressed: () => _openAuthFlow(context, AuthScreen.login),
-                height: 54,
+    return ValueListenableBuilder<SessionState>(
+      valueListenable: session,
+      builder: (context, state, _) => SafeArea(
+        top: false,
+        bottom: useBottomSafeArea,
+        child: PageContentWidth(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+            children: [
+              AccountProfileCard(
+                isLoggedIn: state.isLoggedIn,
+                displayName: state.displayName,
+                email: state.email,
+                photoUrl: state.photoUrl,
+                onTap:
+                    state.isLoggedIn ? () => _openProfilePage(context) : null,
               ),
-              const SizedBox(height: 10),
-              AppButton.neutral(
-                icon: Icons.person_add_alt_1_outlined,
-                label: '회원가입',
-                onPressed: () => _openAuthFlow(context, AuthScreen.signUp),
-                height: 54,
-              ),
-            ] else ...[
-              if (widget.onWinningRoundSubmit != null &&
-                  widget.initialWinningRound != null) ...[
-                _TemporaryAdminButton(
-                  onPressed: () => _openWinningRoundAdminPage(context),
+              const SizedBox(height: 18),
+              if (!state.isLoggedIn) ...[
+                AppButton.primary(
+                  icon: Icons.login,
+                  label: '로그인',
+                  onPressed: () => _openAuthFlow(context, AuthScreen.login),
+                  height: 54,
                 ),
                 const SizedBox(height: 10),
-              ],
-              const AccountSectionTitle(title: '나의 번호'),
-              AccountActivityMenu(
-                items: [
-                  AccountActivityMenuItemData(
-                    icon: Icons.confirmation_number_outlined,
-                    title: '저장한 번호',
-                    trailingText: '${widget.savedNumbersCount}개',
-                    onTap: _openSavedNumbers,
+                AppButton.neutral(
+                  icon: Icons.person_add_alt_1_outlined,
+                  label: '회원가입',
+                  onPressed: () => _openAuthFlow(context, AuthScreen.signUp),
+                  height: 54,
+                ),
+              ] else ...[
+                if (state.isAdmin &&
+                    onWinningRoundSubmit != null &&
+                    initialWinningRound != null) ...[
+                  _TemporaryAdminButton(
+                    onPressed: () => _openWinningRoundAdminPage(context),
                   ),
-                  AccountActivityMenuItemData(
-                    icon: Icons.shopping_bag_outlined,
-                    title: '구매한 번호',
-                    trailingText: '${widget.purchasedNumbersCount}개',
-                    onTap: () => _openPurchasedNumbersPage(context),
-                  ),
+                  const SizedBox(height: 10),
                 ],
-              ),
-              const SizedBox(height: 18),
-              const AccountSectionTitle(title: '나의 활동'),
-              AccountActivityMenu(
-                items: [
-                  AccountActivityMenuItemData(
-                    icon: Icons.article_outlined,
-                    title: '내가 쓴 글',
-                    onTap: () => _openMyPostsPage(context),
-                  ),
-                  AccountActivityMenuItemData(
-                    icon: Icons.mode_comment_outlined,
-                    title: '내 댓글',
-                    onTap: () => _openMyCommentsPage(context),
-                  ),
-                  AccountActivityMenuItemData(
-                    icon: Icons.favorite_border,
-                    title: '내가 좋아요한 글',
-                    onTap: () => _openLikedPostsPage(context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Center(
-                child: TextButton.icon(
-                  onPressed: widget.onSignOutPressed,
-                  icon: const Icon(Icons.logout, size: 17),
-                  label: const Text('로그아웃'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: greyColor,
-                    textStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                const AccountSectionTitle(title: '나의 번호'),
+                AccountActivityMenu(
+                  items: [
+                    AccountActivityMenuItemData(
+                      icon: Icons.confirmation_number_outlined,
+                      title: '저장한 번호',
+                      trailingText: '$savedNumbersCount개',
+                      onTap: _openSavedNumbers,
+                    ),
+                    AccountActivityMenuItemData(
+                      icon: Icons.shopping_bag_outlined,
+                      title: '구매한 번호',
+                      trailingText: '$purchasedNumbersCount개',
+                      onTap: () => _openPurchasedNumbersPage(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const AccountSectionTitle(title: '나의 활동'),
+                AccountActivityMenu(
+                  items: [
+                    AccountActivityMenuItemData(
+                      icon: Icons.article_outlined,
+                      title: '내가 쓴 글',
+                      onTap: () => _openMyPostsPage(context),
+                    ),
+                    AccountActivityMenuItemData(
+                      icon: Icons.mode_comment_outlined,
+                      title: '내 댓글',
+                      onTap: () => _openMyCommentsPage(context),
+                    ),
+                    AccountActivityMenuItemData(
+                      icon: Icons.favorite_border,
+                      title: '내가 좋아요한 글',
+                      onTap: () => _openLikedPostsPage(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Center(
+                  child: TextButton.icon(
+                    onPressed: onSignOutPressed,
+                    icon: const Icon(Icons.logout, size: 17),
+                    label: const Text('로그아웃'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: greyColor,
+                      textStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _openProfilePage(BuildContext context) async {
-    final userId = widget.currentUserId;
-    final onSubmit = widget.onDisplayNameSubmit;
-
-    if (userId == null || onSubmit == null) {
-      return;
-    }
-
-    final updatedName = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
+  void _openProfilePage(BuildContext context) {
+    final userId = session.value.userId;
+    final onSubmit = onDisplayNameSubmit;
+    if (userId == null || onSubmit == null) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
         builder: (_) => ProfilePage(
+          session: session,
           userId: userId,
-          displayName: currentDisplayName,
-          email: widget.currentUserEmail,
-          photoUrl: widget.currentUserPhotoUrl,
-          role: widget.isAdmin ? 'admin' : 'user',
           onDisplayNameSubmit: onSubmit,
+          onPasswordReauthenticate: onPasswordReauthenticate,
+          onGoogleReauthenticate: onGoogleReauthenticate,
         ),
       ),
     );
-
-    if (!mounted || updatedName == null || updatedName.trim().isEmpty) {
-      return;
-    }
-
-    setState(() {
-      currentDisplayName = updatedName.trim();
-    });
   }
 
   void _openSavedNumbers() {
-    widget.onSavedNumbersPressed?.call();
+    onSavedNumbersPressed?.call();
   }
 
   void _openPurchasedNumbersPage(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PurchasedNumbersPage(savedNumbers: widget.savedNumbers),
+        builder: (_) => PurchasedNumbersPage(savedNumbers: savedNumbers),
       ),
     );
   }
 
   void _openMyPostsPage(BuildContext context) {
-    final userId = widget.currentUserId;
+    final userId = _session.userId;
 
     if (userId == null) {
       return;
@@ -326,8 +291,8 @@ class _AccountPageContentState extends State<AccountPageContent> {
       MaterialPageRoute(
         builder: (_) => MyPostsPage(
           userId: userId,
-          currentUserName: currentDisplayName,
-          isAdmin: widget.isAdmin,
+          currentUserName: _session.displayName,
+          isAdmin: _session.isAdmin,
           communityRepository: _communityRepository,
           onLoginRequired: () {},
         ),
@@ -336,7 +301,7 @@ class _AccountPageContentState extends State<AccountPageContent> {
   }
 
   void _openLikedPostsPage(BuildContext context) {
-    final userId = widget.currentUserId;
+    final userId = _session.userId;
 
     if (userId == null) {
       return;
@@ -346,8 +311,8 @@ class _AccountPageContentState extends State<AccountPageContent> {
       MaterialPageRoute(
         builder: (_) => LikedPostsPage(
           userId: userId,
-          currentUserName: currentDisplayName,
-          isAdmin: widget.isAdmin,
+          currentUserName: _session.displayName,
+          isAdmin: _session.isAdmin,
           communityRepository: _communityRepository,
           onLoginRequired: () {},
         ),
@@ -356,7 +321,7 @@ class _AccountPageContentState extends State<AccountPageContent> {
   }
 
   void _openMyCommentsPage(BuildContext context) {
-    final userId = widget.currentUserId;
+    final userId = _session.userId;
 
     if (userId == null) {
       return;
@@ -366,8 +331,8 @@ class _AccountPageContentState extends State<AccountPageContent> {
       MaterialPageRoute(
         builder: (_) => MyCommentsPage(
           userId: userId,
-          currentUserName: currentDisplayName,
-          isAdmin: widget.isAdmin,
+          currentUserName: _session.displayName,
+          isAdmin: _session.isAdmin,
           communityRepository: _communityRepository,
           onLoginRequired: () {},
         ),
@@ -377,16 +342,18 @@ class _AccountPageContentState extends State<AccountPageContent> {
 
   void _openAuthFlow(BuildContext context, AuthScreen initialScreen) {
     AuthFlow(
-      onGoogleSubmit: widget.onGooglePressed,
-      onEmailLogin: widget.onEmailLoginPressed,
-      onEmailSignUp: widget.onEmailSignUpPressed,
+      onGoogleSubmit: onGooglePressed,
+      onEmailLogin: onEmailLoginPressed,
+      onEmailSignUp: onEmailSignUpPressed,
+      onPasswordReset: onPasswordReset,
     ).open(context, initialScreen: initialScreen);
   }
 
   void _openWinningRoundAdminPage(BuildContext context) {
-    final onSubmit = widget.onWinningRoundSubmit;
-    final initialRound = widget.initialWinningRound;
-    final isRegistered = widget.isWinningRoundRegistered;
+    if (!_session.isAdmin) return;
+    final onSubmit = onWinningRoundSubmit;
+    final initialRound = initialWinningRound;
+    final isRegistered = isWinningRoundRegistered;
 
     if (onSubmit == null || initialRound == null || isRegistered == null) {
       return;

@@ -137,6 +137,143 @@ void main() {
     expect(users.nameWrites, isEmpty);
   });
 
+  test('read-only session value follows profile updates and sign out',
+      () async {
+    controller.start();
+    final names = <String?>[];
+    controller.addListener(() => names.add(controller.value.displayName));
+    auth.emit(_TestUser('a', displayName: 'Auth name'));
+    await flush();
+    expect(controller.value.userId, 'a');
+    users.stream('a').add(const UserProfile(
+          uid: 'a',
+          role: 'admin',
+          displayName: 'Live name',
+          photoUrl: 'photo',
+        ));
+    await flush();
+    expect(controller.value.displayName, 'Live name');
+    expect(controller.value.photoUrl, 'photo');
+    expect(controller.value.isAdmin, isTrue);
+    auth.emit(null);
+    await flush();
+    expect(controller.value.isLoggedIn, isFalse);
+    expect(controller.value.photoUrl, isNull);
+    expect(names, ['Auth name', 'Live name', null]);
+  });
+
+  for (final providers in [
+    <String>[],
+    ['password'],
+    ['google.com'],
+    ['google.com', 'password'],
+  ]) {
+    test('reauthentication provider policy preserves $providers', () async {
+      controller.start();
+      auth.emit(_TestUser('a',
+          providerData: providers.map(_TestProvider.new).toList()));
+      await flush();
+      expect(controller.value.useGoogleReauthentication,
+          providers.contains('google.com') && !providers.contains('password'));
+    });
+  }
+
+  test('password reset delegates without requiring a signed-in user', () async {
+    await controller.sendPasswordResetEmail('user@example.com');
+    expect(auth.resetEmails, ['user@example.com']);
+  });
+
+  test('reauthentication delegates raw credentials and rejects guests',
+      () async {
+    await expectLater(
+        controller.reauthenticateWithPassword('a', 'b'), throwsStateError);
+    await expectLater(controller.reauthenticateWithGoogle(), throwsStateError);
+    controller.start();
+    auth.emit(_TestUser('a'));
+    await flush();
+    await controller.reauthenticateWithPassword('user@example.com', ' secret ');
+    await controller.reauthenticateWithGoogle();
+    expect(auth.passwordVerifications, [('user@example.com', ' secret ')]);
+    expect(auth.googleVerifications, 1);
+  });
+
+  test('reauthentication failure and Google cancellation remain unchanged',
+      () async {
+    controller.start();
+    auth.emit(_TestUser('a'));
+    await flush();
+    final error = FirebaseAuthException(code: 'wrong-password');
+    auth.verificationError = error;
+    await expectLater(
+        controller.reauthenticateWithPassword('a', 'b'), throwsA(same(error)));
+    final cancelled = AuthCancelledException();
+    auth.verificationError = cancelled;
+    await expectLater(
+        controller.reauthenticateWithGoogle(), throwsA(same(cancelled)));
+  });
+
+  test('late reauthentication after account switch is not successful',
+      () async {
+    final pending = Completer<void>();
+    auth.pendingVerification = pending.future;
+    controller.start();
+    auth.emit(_TestUser('a'));
+    await flush();
+    final result = controller.reauthenticateWithGoogle();
+    final assertion = expectLater(result, throwsStateError);
+    auth.emit(_TestUser('b'));
+    await flush();
+    pending.complete();
+    await assertion;
+    expect(controller.userId, 'b');
+  });
+
+  test('late name update does not write profile after account switch',
+      () async {
+    final pending = Completer<void>();
+    auth.pendingNameUpdate = pending.future;
+    controller.start();
+    auth.emit(_TestUser('a'));
+    await flush();
+    final result = controller.updateDisplayName('Old account name');
+    final assertion = expectLater(result, throwsStateError);
+    auth.emit(_TestUser('b', displayName: 'New account'));
+    await flush();
+    pending.complete();
+    await assertion;
+    expect(users.nameWrites, isEmpty);
+    expect(controller.value.displayName, 'New account');
+  });
+
+  test('reauthentication detects SDK sign out before stream delivery',
+      () async {
+    final pending = Completer<void>();
+    auth.pendingVerification = pending.future;
+    controller.start();
+    auth.emit(_TestUser('a'));
+    await flush();
+    final result = controller.reauthenticateWithGoogle();
+    final assertion = expectLater(result, throwsStateError);
+    auth.currentUser = null;
+    pending.complete();
+    await assertion;
+  });
+
+  test('name update cannot write after session disposal', () async {
+    final pending = Completer<void>();
+    auth.pendingNameUpdate = pending.future;
+    controller.start();
+    auth.emit(_TestUser('a'));
+    await flush();
+    final result = controller.updateDisplayName('After disposal');
+    final assertion = expectLater(result, throwsStateError);
+    controller.dispose();
+    disposed = true;
+    pending.complete();
+    await assertion;
+    expect(users.nameWrites, isEmpty);
+  });
+
   test('disposed controller cancels streams and ignores pending errors',
       () async {
     final pending = Completer<void>();
@@ -154,7 +291,11 @@ void main() {
 }
 
 class _TestUser implements User {
-  _TestUser(this.uid, {this.email, this.displayName, this.photoURL});
+  _TestUser(this.uid,
+      {this.email,
+      this.displayName,
+      this.photoURL,
+      this.providerData = const []});
 
   @override
   final String uid;
@@ -164,6 +305,8 @@ class _TestUser implements User {
   final String? displayName;
   @override
   final String? photoURL;
+  @override
+  final List<UserInfo> providerData;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -172,6 +315,12 @@ class _TestUser implements User {
 class _TestAuth implements AuthService {
   final events = StreamController<User?>.broadcast();
   int watchCount = 0;
+  final resetEmails = <String>[];
+  final passwordVerifications = <(String, String)>[];
+  int googleVerifications = 0;
+  Future<void>? pendingVerification;
+  Future<void>? pendingNameUpdate;
+  Object? verificationError;
 
   @override
   User? currentUser;
@@ -190,13 +339,44 @@ class _TestAuth implements AuthService {
   @override
   Future<void> updateDisplayName(String name) async {
     final user = currentUser!;
+    await pendingNameUpdate;
+    if (currentUser?.uid != user.uid) return;
     currentUser = _TestUser(
       user.uid,
       email: user.email,
       displayName: name,
       photoURL: user.photoURL,
+      providerData: user.providerData,
     );
   }
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async =>
+      resetEmails.add(email);
+
+  @override
+  Future<void> reauthenticateWithPassword(String email, String password) async {
+    passwordVerifications.add((email, password));
+    if (verificationError != null) throw verificationError!;
+    await pendingVerification;
+  }
+
+  @override
+  Future<void> reauthenticateWithGoogle() async {
+    googleVerifications++;
+    if (verificationError != null) throw verificationError!;
+    await pendingVerification;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _TestProvider implements UserInfo {
+  _TestProvider(this.providerId);
+
+  @override
+  final String providerId;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

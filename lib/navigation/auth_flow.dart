@@ -10,11 +10,13 @@ class AuthFlow {
     required this.onGoogleSubmit,
     required this.onEmailLogin,
     required this.onEmailSignUp,
+    required this.onPasswordReset,
   });
 
   final GoogleAuthSubmitted onGoogleSubmit;
   final EmailPasswordSubmitted onEmailLogin;
   final EmailSignUpSubmitted onEmailSignUp;
+  final PasswordResetSubmitted onPasswordReset;
 
   Future<void> open(BuildContext context,
           {required AuthScreen initialScreen}) =>
@@ -25,6 +27,7 @@ class AuthFlow {
           AuthScreen.login => LoginPage(
               onSubmit: onEmailLogin,
               onGooglePressed: onGoogleSubmit,
+              onPasswordReset: onPasswordReset,
               onSignUpPressed: () => _replace(context, AuthScreen.signUp),
             ),
           AuthScreen.signUp => SignUpPage(

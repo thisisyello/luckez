@@ -50,6 +50,7 @@ Future<void> switchScreen(WidgetTester tester) async {
 
 void main() {
   final unsuccessfulFlow = AuthFlow(
+    onPasswordReset: (_) async {},
     onGoogleSubmit: () async => false,
     onEmailLogin: (_, __) async => false,
     onEmailSignUp: (_, __, ___) async => false,
@@ -81,6 +82,7 @@ void main() {
       final pending = Completer<bool>();
       var calls = 0;
       final flow = AuthFlow(
+        onPasswordReset: (_) async {},
         onGoogleSubmit: () {
           calls++;
           return calls == 1 ? pending.future : Future.value(true);
@@ -115,6 +117,7 @@ void main() {
       (tester) async {
     (String, String)? submitted;
     final flow = AuthFlow(
+      onPasswordReset: (_) async {},
       onGoogleSubmit: () async => false,
       onEmailLogin: (email, password) async {
         submitted = (email, password);
@@ -137,6 +140,7 @@ void main() {
       (tester) async {
     (String, String, String)? submitted;
     final flow = AuthFlow(
+      onPasswordReset: (_) async {},
       onGoogleSubmit: () async => false,
       onEmailLogin: (_, __) async => false,
       onEmailSignUp: (name, email, password) async {
@@ -162,7 +166,16 @@ void main() {
   testWidgets(
       'Password reset returns to the same switched login with its email',
       (tester) async {
-    await openFlow(tester, unsuccessfulFlow, AuthScreen.signUp);
+    String? resetEmail;
+    final flow = AuthFlow(
+      onGoogleSubmit: () async => false,
+      onEmailLogin: (_, __) async => false,
+      onEmailSignUp: (_, __, ___) async => false,
+      onPasswordReset: (email) async {
+        resetEmail = email;
+      },
+    );
+    await openFlow(tester, flow, AuthScreen.signUp);
     await switchScreen(tester);
     await tester.enterText(find.byType(TextField).first, 'user@example.com');
     await tester.tap(find.text('비밀번호를 잊으셨나요?'));
@@ -170,6 +183,10 @@ void main() {
     expect(find.byType(PasswordResetPage), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'user@example.com');
+    await tester.tap(find.text('재설정 메일 보내기'));
+    await tester.pumpAndSettle();
+    expect(resetEmail, 'user@example.com');
+    expect(find.text('비밀번호 재설정 메일을 보냈어요. 이메일을 확인해주세요.'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(LoginPage), findsOneWidget);

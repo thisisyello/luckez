@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/pages/account_deletion_page.dart';
-import 'package:luckez/services/auth_service.dart';
+import 'package:flutter/foundation.dart';
+import 'package:luckez/models/session_state.dart';
+import 'package:luckez/models/auth_callbacks.dart';
 import 'package:luckez/services/auth_input_validator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
@@ -14,18 +16,16 @@ class ProfilePage extends StatefulWidget {
   const ProfilePage({
     super.key,
     required this.userId,
-    required this.displayName,
-    required this.email,
-    required this.photoUrl,
-    required this.role,
+    required this.session,
+    required this.onPasswordReauthenticate,
+    required this.onGoogleReauthenticate,
     required this.onDisplayNameSubmit,
   });
 
   final String userId;
-  final String? displayName;
-  final String? email;
-  final String? photoUrl;
-  final String role;
+  final ValueListenable<SessionState> session;
+  final PasswordReauthenticationSubmitted onPasswordReauthenticate;
+  final GoogleReauthenticationSubmitted onGoogleReauthenticate;
   final DisplayNameSubmitted onDisplayNameSubmit;
 
   @override
@@ -34,105 +34,111 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   static const _validator = AuthInputValidator();
-  late String? displayName;
   bool isSubmitting = false;
 
   @override
-  void initState() {
-    super.initState();
-    displayName = widget.displayName;
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final name =
-        _displayText(displayName) ?? _displayText(widget.email) ?? '익명';
-    final emailText = _displayText(widget.email) ?? '이메일 정보 없음';
+    return ValueListenableBuilder<SessionState>(
+      valueListenable: widget.session,
+      builder: (context, state, _) {
+        if (state.userId != widget.userId) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('내 정보')),
+            body: Center(
+                child: Text(state.isLoggedIn ? '다른 계정으로 변경됐어요' : '로그인이 필요해요')),
+          );
+        }
+        final name = _displayText(state.displayName) ??
+            _displayText(state.email) ??
+            '익명';
+        final emailText = _displayText(state.email) ?? '이메일 정보 없음';
 
-    return Scaffold(
-      backgroundColor: const Color(0xffF7F7F8),
-      appBar: AppBar(
-        title: const Text(
-          '내 정보',
-          style: TextStyle(
-            color: blackColor,
-            fontWeight: FontWeight.w800,
+        return Scaffold(
+          backgroundColor: const Color(0xffF7F7F8),
+          appBar: AppBar(
+            title: const Text(
+              '내 정보',
+              style: TextStyle(
+                color: blackColor,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            centerTitle: true,
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: const IconThemeData(color: blackColor),
           ),
-        ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: blackColor),
-      ),
-      body: SafeArea(
-        top: false,
-        child: PageContentWidth(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-            children: [
-              ProfileSummaryCard(
-                name: name,
-                email: emailText,
-                photoUrl: widget.photoUrl,
-                onEditName:
-                    isSubmitting ? null : () => _openNameEditDialog(name),
-              ),
-              const SizedBox(height: 14),
-              ProfileDetailsCard(
-                role: widget.role,
-                userId: widget.userId,
-              ),
-              const SizedBox(height: 18),
-              Center(
-                child: TextButton.icon(
-                  onPressed: () {
-                    final authService = AuthService();
-                    final providers = authService.currentUser?.providerData;
-                    final useGoogle = providers != null &&
-                        providers
-                            .any((item) => item.providerId == 'google.com') &&
-                        !providers.any((item) => item.providerId == 'password');
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => AccountDeletionPage(
-                          onGoogleVerify: useGoogle
-                              ? authService.reauthenticateWithGoogle
-                              : null,
-                          onVerify: (email, password) => authService
-                              .reauthenticateWithPassword(email, password),
+          body: SafeArea(
+            top: false,
+            child: PageContentWidth(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+                children: [
+                  ProfileSummaryCard(
+                    name: name,
+                    email: emailText,
+                    photoUrl: state.photoUrl,
+                    onEditName:
+                        isSubmitting ? null : () => _openNameEditDialog(name),
+                  ),
+                  const SizedBox(height: 14),
+                  ProfileDetailsCard(
+                    role: state.role,
+                    userId: widget.userId,
+                  ),
+                  const SizedBox(height: 18),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => AccountDeletionPage(
+                              onGoogleVerify: state.useGoogleReauthentication
+                                  ? () => _verifyForCurrentUser(
+                                      widget.onGoogleReauthenticate)
+                                  : null,
+                              onVerify: (email, password) =>
+                                  _verifyForCurrentUser(
+                                () => widget.onPasswordReauthenticate(
+                                    email, password),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.person_remove_outlined, size: 17),
+                      label: const Text('회원 탈퇴'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: greyColor,
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.person_remove_outlined, size: 17),
-                  label: const Text('회원 탈퇴'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: greyColor,
-                    textStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   Future<void> _openNameEditDialog(String currentName) async {
+    if (isSubmitting || widget.session.value.userId != widget.userId) return;
     final updatedName = await showDialog<String>(
       context: context,
       builder: (_) => NameEditDialog(initialName: currentName),
     );
 
+    if (!mounted || widget.session.value.userId != widget.userId) return;
     final trimmedName = updatedName?.trim();
 
     if (trimmedName == null ||
         _validator.validateDisplayName(trimmedName) != null ||
-        trimmedName == displayName) {
+        trimmedName == widget.session.value.displayName) {
       return;
     }
 
@@ -143,17 +149,12 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       await widget.onDisplayNameSubmit(trimmedName);
 
-      if (!mounted) {
-        return;
+      if (!mounted || widget.session.value.userId != widget.userId) return;
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
       }
-
-      setState(() {
-        displayName = trimmedName;
-      });
-
-      Navigator.of(context).pop(trimmedName);
     } catch (_) {
-      if (!mounted) {
+      if (!mounted || widget.session.value.userId != widget.userId) {
         return;
       }
 
@@ -180,5 +181,18 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     return trimmed;
+  }
+
+  Future<void> _verifyForCurrentUser(Future<void> Function() action) async {
+    if (!mounted) throw StateError('Profile page is disposed.');
+    final session = widget.session;
+    final userId = widget.userId;
+    if (session.value.userId != userId) {
+      throw StateError('Session changed before verification.');
+    }
+    await action();
+    if (!mounted || session.value.userId != userId) {
+      throw StateError('Session changed during verification.');
+    }
   }
 }

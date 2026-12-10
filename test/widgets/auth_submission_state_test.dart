@@ -21,6 +21,7 @@ void main() {
                 onLoginPressed: () {},
               )
             : LoginPage(
+                onPasswordReset: (_) async {},
                 onSubmit: (_, __) => email(),
                 onGooglePressed: google,
                 onSignUpPressed: () {},

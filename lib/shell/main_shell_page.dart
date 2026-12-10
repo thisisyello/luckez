@@ -233,18 +233,18 @@ class _MainShellPageState extends State<MainShellPage> {
           const PurchasePage(),
           currentUserId == null
               ? AccountPageContent(
-                  isLoggedIn: false,
+                  session: _sessionController,
                   savedNumbersCount: savedNumbers.length,
                   purchasedNumbersCount: _purchasedNumbersCount,
                   savedNumbers: const [],
-                  currentUserId: null,
-                  currentUserName: null,
-                  currentUserEmail: null,
-                  currentUserPhotoUrl: null,
-                  isAdmin: false,
                   onGooglePressed: _signInWithGoogle,
                   onEmailLoginPressed: _signInWithEmail,
                   onEmailSignUpPressed: _signUpWithEmail,
+                  onPasswordReset: _sessionController.sendPasswordResetEmail,
+                  onPasswordReauthenticate:
+                      _sessionController.reauthenticateWithPassword,
+                  onGoogleReauthenticate:
+                      _sessionController.reauthenticateWithGoogle,
                   useBottomSafeArea: false,
                 )
               : MyNumbersPage(
@@ -281,8 +281,6 @@ class _MainShellPageState extends State<MainShellPage> {
   int get _purchasedNumbersCount => _savedNumbersController.purchasedCount;
 
   String? get _currentUserName => _sessionController.displayName;
-
-  String? get _currentUserEmail => _sessionController.email;
 
   String? get _currentUserPhotoUrl => _sessionController.photoUrl;
 
@@ -330,40 +328,37 @@ class _MainShellPageState extends State<MainShellPage> {
   void _openAccountPage() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => AccountPage(
-          isLoggedIn: currentUserId != null,
-          savedNumbersCount: savedNumbers.length,
-          purchasedNumbersCount: _purchasedNumbersCount,
-          savedNumbers: List<SavedLottoNumber>.unmodifiable(savedNumbers),
-          currentUserId: currentUserId,
-          currentUserName: _currentUserName,
-          currentUserEmail: _currentUserEmail,
-          currentUserPhotoUrl: _currentUserPhotoUrl,
-          isAdmin: _isAdmin,
-          onGooglePressed: _signInWithGoogle,
-          onEmailLoginPressed: _signInWithEmail,
-          onEmailSignUpPressed: _signUpWithEmail,
-          onDisplayNameSubmit: _updateDisplayName,
-          onSavedNumbersPressed:
-              currentUserId == null ? null : _openMyNumbersTabFromAccount,
-          onSignOutPressed: currentUserId == null ? null : _signOut,
-          onWinningRoundSubmit: _isAdmin ? _saveWinningRound : null,
-          initialWinningRound: _isAdmin ? roundInfo.latestDrawRound + 1 : null,
-          isWinningRoundRegistered: _isAdmin ? _isWinningRoundRegistered : null,
+        builder: (_) => ListenableBuilder(
+          listenable: Listenable.merge([
+            _sessionController,
+            _savedNumbersController,
+            _winningRoundsController,
+          ]),
+          builder: (_, __) => AccountPage(
+            session: _sessionController,
+            savedNumbersCount: savedNumbers.length,
+            purchasedNumbersCount: _purchasedNumbersCount,
+            savedNumbers: List<SavedLottoNumber>.unmodifiable(savedNumbers),
+            onGooglePressed: _signInWithGoogle,
+            onEmailLoginPressed: _signInWithEmail,
+            onEmailSignUpPressed: _signUpWithEmail,
+            onPasswordReset: _sessionController.sendPasswordResetEmail,
+            onPasswordReauthenticate:
+                _sessionController.reauthenticateWithPassword,
+            onGoogleReauthenticate: _sessionController.reauthenticateWithGoogle,
+            onDisplayNameSubmit: _sessionController.updateDisplayName,
+            onSavedNumbersPressed:
+                currentUserId == null ? null : _openMyNumbersTabFromAccount,
+            onSignOutPressed: currentUserId == null ? null : _signOut,
+            onWinningRoundSubmit: _isAdmin ? _saveWinningRound : null,
+            initialWinningRound:
+                _isAdmin ? roundInfo.latestDrawRound + 1 : null,
+            isWinningRoundRegistered:
+                _isAdmin ? _isWinningRoundRegistered : null,
+          ),
         ),
       ),
     );
-  }
-
-  Future<void> _updateDisplayName(String displayName) async {
-    final userId = currentUserId;
-
-    if (userId == null) {
-      _showComingSoonMessage('로그인이 필요해요');
-      return;
-    }
-
-    await _sessionController.updateDisplayName(displayName);
   }
 
   void _openMyNumbersTabFromAccount() {
