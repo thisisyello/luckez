@@ -3,6 +3,7 @@ import 'package:luckez/models/community_post.dart';
 import 'package:luckez/pages/community_post_detail_page.dart';
 import 'package:luckez/pages/community_post_editor_page.dart';
 import 'package:luckez/repositories/community_repository.dart';
+import 'package:luckez/services/community_permission_policy.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_card.dart';
@@ -18,6 +19,7 @@ class CommunityPage extends StatelessWidget {
   });
 
   static final _communityRepository = CommunityRepository();
+  static const _permissions = CommunityPermissionPolicy();
 
   final String? currentUserId;
   final String? currentUserName;
@@ -99,7 +101,7 @@ class CommunityPage extends StatelessWidget {
   void _openEditor(BuildContext context) {
     final userId = currentUserId;
 
-    if (userId == null) {
+    if (!_permissions.canInteract(userId)) {
       onLoginRequired();
       return;
     }
@@ -111,7 +113,7 @@ class CommunityPage extends StatelessWidget {
             return _communityRepository.createPost(
               title: title,
               content: content,
-              authorId: userId,
+              authorId: userId!,
               authorName: currentUserName ?? '익명',
             );
           },
@@ -122,6 +124,7 @@ class CommunityPage extends StatelessWidget {
 }
 
 class _CommunityPostCard extends StatelessWidget {
+  static const _permissions = CommunityPermissionPolicy();
   const _CommunityPostCard({
     required this.post,
     required this.communityRepository,
@@ -264,14 +267,14 @@ class _CommunityPostCard extends StatelessWidget {
   Future<void> _toggleLike(BuildContext context) async {
     final userId = currentUserId;
 
-    if (userId == null) {
+    if (!_permissions.canInteract(userId)) {
       onLoginRequired();
       return;
     }
 
     await communityRepository.togglePostLike(
       postId: post.id,
-      userId: userId,
+      userId: userId!,
       userName: currentUserName ?? '익명',
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:luckez/services/community_input_validator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 
@@ -39,6 +40,7 @@ class CommunityPostEditorPage extends StatefulWidget {
 }
 
 class _CommunityPostEditorPageState extends State<CommunityPostEditorPage> {
+  static const _validator = CommunityInputValidator();
   final _titleController = TextEditingController();
   final _contentController = TextEditingController();
   var _isSaving = false;
@@ -113,13 +115,9 @@ class _CommunityPostEditorPageState extends State<CommunityPostEditorPage> {
     final title = _titleController.text.trim();
     final content = _contentController.text.trim();
 
-    if (title.isEmpty) {
-      _showMessage('제목을 입력해주세요');
-      return;
-    }
-
-    if (content.isEmpty) {
-      _showMessage('내용을 입력해주세요');
+    final error = _validator.validatePost(title: title, content: content);
+    if (error != null) {
+      _showMessage(error.message);
       return;
     }
 

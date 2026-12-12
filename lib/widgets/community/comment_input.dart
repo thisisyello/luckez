@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:luckez/services/community_input_validator.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/widgets/app_button.dart';
 
@@ -23,6 +24,7 @@ class CommentInput extends StatefulWidget {
 }
 
 class _CommentInputState extends State<CommentInput> {
+  static const _validator = CommunityInputValidator();
   @override
   void initState() {
     super.initState();
@@ -66,7 +68,8 @@ class _CommentInputState extends State<CommentInput> {
     }
 
     final canSubmit =
-        widget.controller.text.trim().isNotEmpty && !widget.isSubmitting;
+        _validator.validateComment(widget.controller.text) == null &&
+            !widget.isSubmitting;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,

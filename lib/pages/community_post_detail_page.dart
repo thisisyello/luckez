@@ -4,6 +4,8 @@ import 'package:luckez/models/community_post.dart';
 import 'package:luckez/models/community_report.dart';
 import 'package:luckez/pages/community_post_editor_page.dart';
 import 'package:luckez/repositories/community_repository.dart';
+import 'package:luckez/services/community_input_validator.dart';
+import 'package:luckez/services/community_permission_policy.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/community/post_content_card.dart';
@@ -38,6 +40,8 @@ class CommunityPostDetailPage extends StatefulWidget {
 }
 
 class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
+  static const _validator = CommunityInputValidator();
+  static const _permissions = CommunityPermissionPolicy();
   final _commentController = TextEditingController();
   late CommunityPost _post;
   late int _likeCount;
@@ -167,7 +171,8 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
                       children: [
                         CommentInput(
                           controller: _commentController,
-                          isLoggedIn: widget.currentUserId != null,
+                          isLoggedIn:
+                              _permissions.canInteract(widget.currentUserId),
                           isSubmitting: _isSubmittingComment,
                           onLoginRequired: widget.onLoginRequired,
                           onSubmit: _submitComment,
@@ -209,6 +214,11 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   }
 
   Future<void> _toggleLike(bool isLiked) async {
+    final userId = widget.currentUserId;
+    if (!_permissions.canInteract(userId)) {
+      widget.onLoginRequired();
+      return;
+    }
     final previousCount = _likeCount;
 
     setState(() {
@@ -216,16 +226,9 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
     });
 
     try {
-      final userId = widget.currentUserId;
-
-      if (userId == null) {
-        widget.onLoginRequired();
-        return;
-      }
-
       await widget.communityRepository.togglePostLike(
         postId: _post.id,
-        userId: userId,
+        userId: userId!,
         userName: widget.currentUserName ?? '익명',
       );
     } catch (_) {
@@ -246,19 +249,29 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   }
 
   bool get _canEditPost {
-    return widget.currentUserId == _post.authorId;
+    return _permissions.canEdit(
+        userId: widget.currentUserId, authorId: _post.authorId);
   }
 
   bool get _canDeletePost {
-    return widget.isAdmin || widget.currentUserId == _post.authorId;
+    return _permissions.canDelete(
+      userId: widget.currentUserId,
+      authorId: _post.authorId,
+      isAdmin: widget.isAdmin,
+    );
   }
 
   bool _canEditComment(CommunityComment comment) {
-    return widget.currentUserId == comment.authorId;
+    return _permissions.canEdit(
+        userId: widget.currentUserId, authorId: comment.authorId);
   }
 
   bool _canDeleteComment(CommunityComment comment) {
-    return widget.isAdmin || widget.currentUserId == comment.authorId;
+    return _permissions.canDelete(
+      userId: widget.currentUserId,
+      authorId: comment.authorId,
+      isAdmin: widget.isAdmin,
+    );
   }
 
   Future<void> _openReportDialog({
@@ -266,7 +279,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
     required String targetId,
     required String postId,
   }) async {
-    if (widget.currentUserId == null) {
+    if (!_permissions.canInteract(widget.currentUserId)) {
       widget.onLoginRequired();
       return;
     }
@@ -276,7 +289,9 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
       builder: (_) => const CommunityReportDialog(),
     );
 
-    if (report == null || !mounted) {
+    if (report == null ||
+        !mounted ||
+        !_permissions.canInteract(widget.currentUserId)) {
       return;
     }
 
@@ -329,6 +344,9 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
           submitLabel: '수정',
           savingLabel: '수정 중',
           onSubmit: ({required title, required content}) async {
+            if (!mounted || !_canEditPost) {
+              throw StateError('Post edit is not allowed.');
+            }
             await widget.communityRepository.updatePost(
               postId: _post.id,
               title: title,
@@ -362,9 +380,12 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
       builder: (_) => CommentEditDialog(initialContent: comment.content),
     );
 
+    if (!mounted || !_canEditComment(comment)) return;
     final content = updatedContent?.trim();
 
-    if (content == null || content.isEmpty || content == comment.content) {
+    if (content == null ||
+        _validator.validateComment(content) != null ||
+        content == comment.content) {
       return;
     }
 
@@ -392,12 +413,12 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   Future<void> _submitComment() async {
     final content = _commentController.text.trim();
 
-    if (widget.currentUserId == null) {
+    if (!_permissions.canInteract(widget.currentUserId)) {
       widget.onLoginRequired();
       return;
     }
 
-    if (content.isEmpty || _isSubmittingComment) {
+    if (_validator.validateComment(content) != null || _isSubmittingComment) {
       return;
     }
 
@@ -434,6 +455,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   }
 
   Future<void> _confirmDeleteComment(CommunityComment comment) async {
+    if (!_canDeleteComment(comment)) return;
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (_) => const DeleteConfirmationDialog(
@@ -442,7 +464,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
       ),
     );
 
-    if (shouldDelete != true || !mounted) {
+    if (shouldDelete != true || !mounted || !_canDeleteComment(comment)) {
       return;
     }
 
@@ -466,6 +488,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   }
 
   Future<void> _confirmDelete(BuildContext context) async {
+    if (!_canDeletePost) return;
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (_) => const DeleteConfirmationDialog(
@@ -474,7 +497,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
       ),
     );
 
-    if (shouldDelete != true || !context.mounted) {
+    if (shouldDelete != true || !context.mounted || !_canDeletePost) {
       return;
     }
 
