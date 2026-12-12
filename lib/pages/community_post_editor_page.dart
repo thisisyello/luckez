@@ -61,50 +61,55 @@ class _CommunityPostEditorPageState extends State<CommunityPostEditorPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xffF7F7F8),
-      appBar: AppBar(
-        title: Text(
-          widget.appBarTitle,
-          style: const TextStyle(
-            color: blackColor,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: blackColor),
-        actions: [
-          TextButton(
-            onPressed: _isSaving ? null : _submit,
-            child: Text(
-              _isSaving ? widget.savingLabel : widget.submitLabel,
-              style: const TextStyle(fontWeight: FontWeight.w800),
+    return PopScope(
+      canPop: !_isSaving,
+      child: Scaffold(
+        backgroundColor: const Color(0xffF7F7F8),
+        appBar: AppBar(
+          title: Text(
+            widget.appBarTitle,
+            style: const TextStyle(
+              color: blackColor,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: PageContentWidth(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-            children: [
-              _EditorTextField(
-                controller: _titleController,
-                hintText: '제목',
-                maxLines: 1,
+          centerTitle: true,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: blackColor),
+          actions: [
+            TextButton(
+              onPressed: _isSaving ? null : _submit,
+              child: Text(
+                _isSaving ? widget.savingLabel : widget.submitLabel,
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 12),
-              _EditorTextField(
-                controller: _contentController,
-                hintText: '내용을 입력하세요',
-                maxLines: 12,
-                minLines: 10,
-              ),
-            ],
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: PageContentWidth(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
+              children: [
+                _EditorTextField(
+                  controller: _titleController,
+                  enabled: !_isSaving,
+                  hintText: '제목',
+                  maxLines: 1,
+                ),
+                const SizedBox(height: 12),
+                _EditorTextField(
+                  controller: _contentController,
+                  enabled: !_isSaving,
+                  hintText: '내용을 입력하세요',
+                  maxLines: 12,
+                  minLines: 10,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -112,6 +117,7 @@ class _CommunityPostEditorPageState extends State<CommunityPostEditorPage> {
   }
 
   Future<void> _submit() async {
+    if (_isSaving) return;
     final title = _titleController.text.trim();
     final content = _contentController.text.trim();
 
@@ -132,14 +138,13 @@ class _CommunityPostEditorPageState extends State<CommunityPostEditorPage> {
         return;
       }
 
-      setState(() {
-        _isSaving = false;
-      });
       _showMessage('${widget.submitLabel}에 실패했어요');
       return;
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
 
-    if (!mounted) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
 
@@ -149,6 +154,7 @@ class _CommunityPostEditorPageState extends State<CommunityPostEditorPage> {
   }
 
   void _showMessage(String message) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -164,17 +170,20 @@ class _EditorTextField extends StatelessWidget {
     required this.hintText,
     required this.maxLines,
     this.minLines,
+    this.enabled = true,
   });
 
   final TextEditingController controller;
   final String hintText;
   final int maxLines;
   final int? minLines;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      enabled: enabled,
       maxLines: maxLines,
       minLines: minLines,
       textInputAction:

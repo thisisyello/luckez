@@ -47,7 +47,43 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   late int _likeCount;
   late Stream<List<CommunityComment>> _commentsStream;
   late Stream<bool> _isLikedStream;
-  bool _isSubmittingComment = false;
+  final _pendingActions = <String>{};
+  int _operationGeneration = 0;
+
+  bool _isPending(String key) => _pendingActions.contains(key);
+
+  int? _beginAction(String key) {
+    if (!mounted ||
+        _isPending(key) ||
+        _isPending('post-delete') ||
+        (key == 'post-delete' && _pendingActions.isNotEmpty)) {
+      return null;
+    }
+    setState(() => _pendingActions.add(key));
+    return _operationGeneration;
+  }
+
+  bool _isCurrentAction(int generation) =>
+      mounted && generation == _operationGeneration;
+
+  void _ensureCurrentAction(int generation) {
+    if (!_isCurrentAction(generation)) {
+      throw StateError('Community action context has changed.');
+    }
+  }
+
+  void _endAction(String key, int generation) {
+    if (_isCurrentAction(generation)) {
+      setState(() => _pendingActions.remove(key));
+    }
+  }
+
+  void _showActionMessage(String message) {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), duration: const Duration(seconds: 1)),
+    );
+  }
 
   @override
   void initState() {
@@ -71,10 +107,16 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
     final postChanged = oldWidget.post.id != widget.post.id;
     final repositoryChanged =
         oldWidget.communityRepository != widget.communityRepository;
+    final userChanged = oldWidget.currentUserId != widget.currentUserId;
+    if (postChanged || userChanged || repositoryChanged) {
+      // 이전 화면이나 계정에서 시작한 요청의 완료가 새 상태를 덮어쓰지 않게 합니다.
+      _operationGeneration++;
+      _pendingActions.clear();
+      _likeCount = widget.post.likeCount;
+    }
+    if (postChanged || userChanged) _commentController.clear();
     if (postChanged) {
       _post = widget.post;
-      _likeCount = widget.post.likeCount;
-      _commentController.clear();
     }
     if (postChanged || repositoryChanged) {
       _commentsStream = widget.communityRepository.watchComments(_post.id);
@@ -112,20 +154,22 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
           if (_canEditPost)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
-              onPressed: _openPostEditor,
+              onPressed: _pendingActions.isEmpty ? _openPostEditor : null,
             ),
           IconButton(
             icon: const Icon(Icons.flag_outlined),
-            onPressed: () => _openReportDialog(
-              targetType: CommunityReportTargetType.post,
-              targetId: _post.id,
-              postId: _post.id,
-            ),
+            onPressed: _pendingActions.isNotEmpty
+                ? null
+                : () => _openReportDialog(
+                      targetType: CommunityReportTargetType.post,
+                      targetId: _post.id,
+                      postId: _post.id,
+                    ),
           ),
           if (_canDeletePost)
             IconButton(
               icon: const Icon(Icons.delete_outline),
-              onPressed: () => _confirmDelete(context),
+              onPressed: _pendingActions.isEmpty ? _confirmDelete : null,
             ),
           const SizedBox(width: 8),
         ],
@@ -142,6 +186,8 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
                 isLikedStream: _isLikedStream,
                 likeCount: _likeCount,
                 onToggleLike: _toggleLike,
+                isTogglingLike: _isPending('like'),
+                enabled: !_isPending('post-delete'),
               ),
               const SizedBox(height: 14),
               StreamBuilder<List<CommunityComment>>(
@@ -173,7 +219,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
                           controller: _commentController,
                           isLoggedIn:
                               _permissions.canInteract(widget.currentUserId),
-                          isSubmitting: _isSubmittingComment,
+                          isSubmitting: _isPending('comment-create'),
                           onLoginRequired: widget.onLoginRequired,
                           onSubmit: _submitComment,
                         ),
@@ -187,6 +233,8 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
                           ...comments.map(
                             (comment) => CommentTile(
                               comment: comment,
+                              enabled: !_isPending('comment:${comment.id}') &&
+                                  !_isPending('post-delete'),
                               canEdit: _canEditComment(comment),
                               canDelete: _canDeleteComment(comment),
                               formattedDate: _formatRelativeDate(
@@ -219,32 +267,25 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
       widget.onLoginRequired();
       return;
     }
+    final generation = _beginAction('like');
+    if (generation == null) return;
     final previousCount = _likeCount;
-
+    final repository = widget.communityRepository;
+    final postId = _post.id;
+    final userName = widget.currentUserName ?? '익명';
     setState(() {
       _likeCount = (_likeCount + (isLiked ? -1 : 1)).clamp(0, 1 << 31);
     });
-
     try {
-      await widget.communityRepository.togglePostLike(
-        postId: _post.id,
-        userId: userId!,
-        userName: widget.currentUserName ?? '익명',
-      );
+      await repository.togglePostLike(
+          postId: postId, userId: userId!, userName: userName);
     } catch (_) {
-      if (!mounted) {
-        return;
+      if (_isCurrentAction(generation)) {
+        setState(() => _likeCount = previousCount);
+        _showActionMessage('좋아요 처리에 실패했어요');
       }
-
-      setState(() {
-        _likeCount = previousCount;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('좋아요 처리에 실패했어요'),
-          duration: Duration(seconds: 1),
-        ),
-      );
+    } finally {
+      _endAction('like', generation);
     }
   }
 
@@ -279,255 +320,215 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
     required String targetId,
     required String postId,
   }) async {
-    if (!_permissions.canInteract(widget.currentUserId)) {
+    final userId = widget.currentUserId;
+    if (!_permissions.canInteract(userId)) {
       widget.onLoginRequired();
       return;
     }
-
-    final report = await showDialog<CommunityReportDialogResult>(
-      context: context,
-      builder: (_) => const CommunityReportDialog(),
-    );
-
-    if (report == null ||
-        !mounted ||
-        !_permissions.canInteract(widget.currentUserId)) {
-      return;
-    }
-
+    final generation = _beginAction('report');
+    if (generation == null) return;
+    final repository = widget.communityRepository;
     try {
-      await widget.communityRepository.createReport(
-        targetType: targetType,
-        targetId: targetId,
-        postId: postId,
-        reporterId: widget.currentUserId!,
-        reason: report.reason.value,
-        description: report.description,
-      );
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('신고 등록에 실패했어요'),
-          duration: Duration(seconds: 1),
+      final report = await showDialog<CommunityReportDialogResult>(
+        context: context,
+        builder: (_) => CommunityReportDialog(
+          onSubmit: (report) async {
+            _ensureCurrentAction(generation);
+            await repository.createReport(
+              targetType: targetType,
+              targetId: targetId,
+              postId: postId,
+              reporterId: userId!,
+              reason: report.reason.value,
+              description: report.description,
+            );
+            _ensureCurrentAction(generation);
+          },
         ),
       );
-      return;
+      if (_isCurrentAction(generation) && report != null) {
+        _showActionMessage('신고가 접수됐어요');
+      }
+    } finally {
+      _endAction('report', generation);
     }
-
-    if (!mounted) {
-      return;
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('신고가 접수됐어요'),
-        duration: Duration(seconds: 1),
-      ),
-    );
   }
 
   Future<void> _openPostEditor() async {
-    if (!_canEditPost) {
-      return;
-    }
-
-    final result = await Navigator.of(context).push<CommunityPostEditorResult>(
-      MaterialPageRoute(
-        builder: (_) => CommunityPostEditorPage(
-          initialTitle: _post.title,
-          initialContent: _post.content,
-          appBarTitle: '글 수정',
-          submitLabel: '수정',
-          savingLabel: '수정 중',
-          onSubmit: ({required title, required content}) async {
-            if (!mounted || !_canEditPost) {
-              throw StateError('Post edit is not allowed.');
-            }
-            await widget.communityRepository.updatePost(
-              postId: _post.id,
-              title: title,
-              content: content,
-            );
-          },
+    if (!_canEditPost) return;
+    final generation = _beginAction('post-edit');
+    if (generation == null) return;
+    final post = _post;
+    final repository = widget.communityRepository;
+    try {
+      final result =
+          await Navigator.of(context).push<CommunityPostEditorResult>(
+        MaterialPageRoute(
+          builder: (_) => CommunityPostEditorPage(
+            initialTitle: post.title,
+            initialContent: post.content,
+            appBarTitle: '글 수정',
+            submitLabel: '수정',
+            savingLabel: '수정 중',
+            onSubmit: ({required title, required content}) async {
+              _ensureCurrentAction(generation);
+              if (!_canEditPost) throw StateError('Post edit is not allowed.');
+              await repository.updatePost(
+                  postId: post.id, title: title, content: content);
+              _ensureCurrentAction(generation);
+            },
+          ),
         ),
-      ),
-    );
-
-    if (!mounted || result == null) {
-      return;
-    }
-
-    setState(() {
-      _post = _post.copyWith(
-        title: result.title,
-        content: result.content,
-        updatedAt: DateTime.now(),
       );
-    });
+      if (!_isCurrentAction(generation) || result == null) return;
+      setState(() {
+        _post = _post.copyWith(
+          title: result.title,
+          content: result.content,
+          updatedAt: DateTime.now(),
+        );
+      });
+    } finally {
+      _endAction('post-edit', generation);
+    }
   }
 
   Future<void> _openCommentEditDialog(CommunityComment comment) async {
-    if (!_canEditComment(comment)) {
-      return;
-    }
-
-    final updatedContent = await showDialog<String>(
-      context: context,
-      builder: (_) => CommentEditDialog(initialContent: comment.content),
-    );
-
-    if (!mounted || !_canEditComment(comment)) return;
-    final content = updatedContent?.trim();
-
-    if (content == null ||
-        _validator.validateComment(content) != null ||
-        content == comment.content) {
-      return;
-    }
-
+    if (!_canEditComment(comment)) return;
+    final key = 'comment:${comment.id}';
+    final generation = _beginAction(key);
+    if (generation == null) return;
+    final postId = _post.id;
+    final repository = widget.communityRepository;
     try {
-      await widget.communityRepository.updateComment(
-        postId: _post.id,
-        commentId: comment.id,
-        content: content,
-        authorId: comment.authorId,
-      );
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('댓글 수정에 실패했어요'),
-          duration: Duration(seconds: 1),
+      await showDialog<String>(
+        context: context,
+        builder: (_) => CommentEditDialog(
+          initialContent: comment.content,
+          onSubmit: (content) async {
+            _ensureCurrentAction(generation);
+            if (!_canEditComment(comment)) {
+              throw StateError('Comment edit is not allowed.');
+            }
+            if (_validator.validateComment(content) != null ||
+                content == comment.content) {
+              return;
+            }
+            await repository.updateComment(
+              postId: postId,
+              commentId: comment.id,
+              content: content,
+              authorId: comment.authorId,
+            );
+            _ensureCurrentAction(generation);
+          },
         ),
       );
+    } finally {
+      _endAction(key, generation);
     }
   }
 
   Future<void> _submitComment() async {
-    final content = _commentController.text.trim();
-
-    if (!_permissions.canInteract(widget.currentUserId)) {
+    final draft = _commentController.text;
+    final content = draft.trim();
+    final userId = widget.currentUserId;
+    if (!_permissions.canInteract(userId)) {
       widget.onLoginRequired();
       return;
     }
-
-    if (_validator.validateComment(content) != null || _isSubmittingComment) {
-      return;
-    }
-
-    setState(() {
-      _isSubmittingComment = true;
-    });
-
+    if (_validator.validateComment(content) != null) return;
+    final generation = _beginAction('comment-create');
+    if (generation == null) return;
+    final postId = _post.id;
+    final repository = widget.communityRepository;
+    final userName = widget.currentUserName ?? '익명';
     try {
-      await widget.communityRepository.createComment(
-        postId: _post.id,
+      await repository.createComment(
+        postId: postId,
         content: content,
-        authorId: widget.currentUserId!,
-        authorName: widget.currentUserName ?? '익명',
+        authorId: userId!,
+        authorName: userName,
       );
-      _commentController.clear();
+      // 전송 중 작성한 다음 댓글이나 다른 화면의 입력은 지우지 않습니다.
+      if (_isCurrentAction(generation) && _commentController.text == draft) {
+        _commentController.clear();
+      }
     } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('댓글 등록에 실패했어요'),
-          duration: Duration(seconds: 1),
-        ),
-      );
+      if (_isCurrentAction(generation)) _showActionMessage('댓글 등록에 실패했어요');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmittingComment = false;
-        });
-      }
+      _endAction('comment-create', generation);
     }
   }
 
   Future<void> _confirmDeleteComment(CommunityComment comment) async {
     if (!_canDeleteComment(comment)) return;
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (_) => const DeleteConfirmationDialog(
-        title: '댓글을 삭제할까요?',
-        message: '삭제한 댓글은 목록에서 보이지 않아요.',
-      ),
-    );
-
-    if (shouldDelete != true || !mounted || !_canDeleteComment(comment)) {
-      return;
-    }
-
+    final key = 'comment:${comment.id}';
+    final generation = _beginAction(key);
+    if (generation == null) return;
+    final postId = _post.id;
+    final repository = widget.communityRepository;
     try {
-      await widget.communityRepository.deleteComment(
-        postId: _post.id,
-        commentId: comment.id,
-      );
-    } catch (_) {
-      if (!mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('댓글 삭제에 실패했어요'),
-          duration: Duration(seconds: 1),
+      await showDialog<bool>(
+        context: context,
+        builder: (_) => DeleteConfirmationDialog(
+          title: '댓글을 삭제할까요?',
+          message: '삭제한 댓글은 목록에서 보이지 않아요.',
+          failureMessage: '댓글 삭제에 실패했어요',
+          onConfirm: () async {
+            _ensureCurrentAction(generation);
+            if (!_canDeleteComment(comment)) {
+              throw StateError('Comment deletion is not allowed.');
+            }
+            await repository.deleteComment(
+                postId: postId, commentId: comment.id);
+            _ensureCurrentAction(generation);
+          },
         ),
       );
+    } finally {
+      _endAction(key, generation);
     }
   }
 
-  Future<void> _confirmDelete(BuildContext context) async {
+  Future<void> _confirmDelete() async {
     if (!_canDeletePost) return;
-    final shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (_) => const DeleteConfirmationDialog(
-        title: '게시글을 삭제할까요?',
-        message: '삭제한 글은 목록에서 보이지 않아요.',
-      ),
-    );
-
-    if (shouldDelete != true || !context.mounted || !_canDeletePost) {
-      return;
-    }
-
+    final generation = _beginAction('post-delete');
+    if (generation == null) return;
+    final postId = _post.id;
+    final repository = widget.communityRepository;
     try {
-      await widget.communityRepository.deletePost(_post.id);
-    } catch (_) {
-      if (!context.mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('게시글 삭제에 실패했어요'),
-          duration: Duration(seconds: 1),
+      final deleted = await showDialog<bool>(
+        context: context,
+        builder: (_) => DeleteConfirmationDialog(
+          title: '게시글을 삭제할까요?',
+          message: '삭제한 글은 목록에서 보이지 않아요.',
+          failureMessage: '게시글 삭제에 실패했어요',
+          onConfirm: () async {
+            _ensureCurrentAction(generation);
+            if (!_canDeletePost) {
+              throw StateError('Post deletion is not allowed.');
+            }
+            await repository.deletePost(postId);
+            _ensureCurrentAction(generation);
+          },
         ),
       );
-      return;
-    }
-
-    if (!context.mounted) {
-      return;
-    }
-
-    Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      if (!mounted ||
+          !_isCurrentAction(generation) ||
+          deleted != true ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop();
+      messenger.showSnackBar(const SnackBar(
         content: Text('게시글을 삭제했어요'),
         duration: Duration(seconds: 1),
-      ),
-    );
+      ));
+    } finally {
+      _endAction('post-delete', generation);
+    }
   }
 
   String _formatFullDate(DateTime date) {

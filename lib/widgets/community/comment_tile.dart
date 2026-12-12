@@ -14,6 +14,7 @@ class CommentTile extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     required this.onReport,
+    this.enabled = true,
   });
 
   final CommunityComment comment;
@@ -23,6 +24,7 @@ class CommentTile extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onReport;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -60,6 +62,7 @@ class CommentTile extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               PopupMenuButton<_CommentAction>(
+                enabled: enabled,
                 tooltip: '댓글 메뉴',
                 padding: EdgeInsets.zero,
                 icon: const Icon(

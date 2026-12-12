@@ -16,6 +16,7 @@ class CommunityPage extends StatelessWidget {
     required this.isAdmin,
     required this.onLoginRequired,
     required this.bottomBarExtent,
+    this.communityRepository,
   });
 
   static final _communityRepository = CommunityRepository();
@@ -26,6 +27,10 @@ class CommunityPage extends StatelessWidget {
   final bool isAdmin;
   final VoidCallback onLoginRequired;
   final double bottomBarExtent;
+  final CommunityRepository? communityRepository;
+
+  CommunityRepository get _repository =>
+      communityRepository ?? _communityRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +42,7 @@ class CommunityPage extends StatelessWidget {
         child: Stack(
           children: [
             StreamBuilder<List<CommunityPost>>(
-              stream: _communityRepository.watchPosts(),
+              stream: _repository.watchPosts(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return _CommunitySkeletonList(
@@ -66,8 +71,9 @@ class CommunityPage extends StatelessWidget {
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     return _CommunityPostCard(
+                      key: ValueKey(posts[index].id),
                       post: posts[index],
-                      communityRepository: _communityRepository,
+                      communityRepository: _repository,
                       currentUserId: currentUserId,
                       currentUserName: currentUserName,
                       isAdmin: isAdmin,
@@ -110,7 +116,7 @@ class CommunityPage extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => CommunityPostEditorPage(
           onSubmit: ({required title, required content}) {
-            return _communityRepository.createPost(
+            return _repository.createPost(
               title: title,
               content: content,
               authorId: userId!,
@@ -123,9 +129,10 @@ class CommunityPage extends StatelessWidget {
   }
 }
 
-class _CommunityPostCard extends StatelessWidget {
+class _CommunityPostCard extends StatefulWidget {
   static const _permissions = CommunityPermissionPolicy();
   const _CommunityPostCard({
+    super.key,
     required this.post,
     required this.communityRepository,
     required this.currentUserId,
@@ -142,6 +149,40 @@ class _CommunityPostCard extends StatelessWidget {
   final VoidCallback onLoginRequired;
 
   @override
+  State<_CommunityPostCard> createState() => _CommunityPostCardState();
+}
+
+class _CommunityPostCardState extends State<_CommunityPostCard> {
+  late Stream<bool> _isLikedStream;
+  bool _isLiking = false;
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindLike();
+  }
+
+  void _bindLike() {
+    _isLikedStream = widget.communityRepository.watchPostLike(
+      postId: widget.post.id,
+      userId: widget.currentUserId,
+    );
+  }
+
+  @override
+  void didUpdateWidget(_CommunityPostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post.id != widget.post.id ||
+        oldWidget.currentUserId != widget.currentUserId ||
+        oldWidget.communityRepository != widget.communityRepository) {
+      _generation++;
+      _isLiking = false;
+      _bindLike();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Material(
       color: whiteColor,
@@ -152,12 +193,12 @@ class _CommunityPostCard extends StatelessWidget {
           Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => CommunityPostDetailPage(
-                post: post,
-                currentUserId: currentUserId,
-                currentUserName: currentUserName,
-                isAdmin: isAdmin,
-                onLoginRequired: onLoginRequired,
-                communityRepository: communityRepository,
+                post: widget.post,
+                currentUserId: widget.currentUserId,
+                currentUserName: widget.currentUserName,
+                isAdmin: widget.isAdmin,
+                onLoginRequired: widget.onLoginRequired,
+                communityRepository: widget.communityRepository,
               ),
             ),
           );
@@ -168,7 +209,7 @@ class _CommunityPostCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                post.title.isEmpty ? '제목 없음' : post.title,
+                widget.post.title.isEmpty ? '제목 없음' : widget.post.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -179,7 +220,7 @@ class _CommunityPostCard extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                post.content,
+                widget.post.content,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -194,7 +235,7 @@ class _CommunityPostCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      '${post.authorName} · ${_formatDate(post.createdAt)}',
+                      '${widget.post.authorName} · ${_formatDate(widget.post.createdAt)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -205,10 +246,7 @@ class _CommunityPostCard extends StatelessWidget {
                     ),
                   ),
                   StreamBuilder<bool>(
-                    stream: communityRepository.watchPostLike(
-                      postId: post.id,
-                      userId: currentUserId,
-                    ),
+                    stream: _isLikedStream,
                     initialData: false,
                     builder: (context, snapshot) {
                       final isLiked = snapshot.data ?? false;
@@ -216,8 +254,9 @@ class _CommunityPostCard extends StatelessWidget {
                       return _PostCountButton(
                         icon: isLiked ? Icons.favorite : Icons.favorite_border,
                         color: isLiked ? mainColor : greyColor,
-                        count: post.likeCount,
-                        onPressed: () => _toggleLike(context),
+                        count: widget.post.likeCount,
+                        isLoading: _isLiking,
+                        onPressed: _isLiking ? null : _toggleLike,
                       );
                     },
                   ),
@@ -225,7 +264,7 @@ class _CommunityPostCard extends StatelessWidget {
                   _PostCountButton(
                     icon: Icons.mode_comment_outlined,
                     color: greyColor,
-                    count: post.commentCount,
+                    count: widget.post.commentCount,
                     onPressed: null,
                   ),
                 ],
@@ -264,19 +303,35 @@ class _CommunityPostCard extends StatelessWidget {
     return value.toString().padLeft(2, '0');
   }
 
-  Future<void> _toggleLike(BuildContext context) async {
-    final userId = currentUserId;
-
-    if (!_permissions.canInteract(userId)) {
-      onLoginRequired();
+  Future<void> _toggleLike() async {
+    final userId = widget.currentUserId;
+    if (!_CommunityPostCard._permissions.canInteract(userId)) {
+      widget.onLoginRequired();
       return;
     }
-
-    await communityRepository.togglePostLike(
-      postId: post.id,
-      userId: userId!,
-      userName: currentUserName ?? '익명',
-    );
+    if (_isLiking) return;
+    final generation = _generation;
+    final repository = widget.communityRepository;
+    final postId = widget.post.id;
+    final userName = widget.currentUserName ?? '익명';
+    setState(() => _isLiking = true);
+    try {
+      await repository.togglePostLike(
+          postId: postId, userId: userId!, userName: userName);
+    } catch (_) {
+      if (mounted &&
+          generation == _generation &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('좋아요 처리에 실패했어요'),
+          duration: Duration(seconds: 1),
+        ));
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _isLiking = false);
+      }
+    }
   }
 }
 
@@ -286,12 +341,14 @@ class _PostCountButton extends StatelessWidget {
     required this.color,
     required this.count,
     required this.onPressed,
+    this.isLoading = false,
   });
 
   final IconData icon;
   final Color color;
   final int count;
   final VoidCallback? onPressed;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -303,11 +360,12 @@ class _PostCountButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 15,
-              color: color,
-            ),
+            SizedBox(
+                width: 15,
+                height: 15,
+                child: isLoading
+                    ? CircularProgressIndicator(strokeWidth: 2, color: color)
+                    : Icon(icon, size: 15, color: color)),
             const SizedBox(width: 4),
             Text(
               '$count',

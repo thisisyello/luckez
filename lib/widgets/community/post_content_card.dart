@@ -11,6 +11,8 @@ class PostContentCard extends StatelessWidget {
     required this.isLikedStream,
     required this.likeCount,
     required this.onToggleLike,
+    this.isTogglingLike = false,
+    this.enabled = true,
   });
 
   final CommunityPost post;
@@ -18,6 +20,8 @@ class PostContentCard extends StatelessWidget {
   final Stream<bool> isLikedStream;
   final int likeCount;
   final Future<void> Function(bool isLiked) onToggleLike;
+  final bool isTogglingLike;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +89,10 @@ class PostContentCard extends StatelessWidget {
                 child: _PostLikeButton(
                   isLiked: isLiked,
                   likeCount: likeCount,
-                  onPressed: () => onToggleLike(isLiked),
+                  isLoading: isTogglingLike,
+                  onPressed: isTogglingLike || !enabled
+                      ? null
+                      : () => onToggleLike(isLiked),
                 ),
               );
             },
@@ -101,20 +108,27 @@ class _PostLikeButton extends StatelessWidget {
     required this.isLiked,
     required this.likeCount,
     required this.onPressed,
+    required this.isLoading,
   });
 
   final bool isLiked;
   final int likeCount;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     return OutlinedButton.icon(
       onPressed: onPressed,
-      icon: Icon(
-        isLiked ? Icons.favorite : Icons.favorite_border,
-        size: 18,
-      ),
+      icon: isLoading
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2))
+          : Icon(
+              isLiked ? Icons.favorite : Icons.favorite_border,
+              size: 18,
+            ),
       label: Text('좋아요 $likeCount'),
       style: OutlinedButton.styleFrom(
         foregroundColor: isLiked ? mainColor : greyColor,
