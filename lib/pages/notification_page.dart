@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/app_notification.dart';
-import 'package:luckez/pages/community_post_detail_page.dart';
+import 'package:flutter/foundation.dart';
+import 'package:luckez/models/session_state.dart';
+import 'package:luckez/navigation/community_navigation.dart';
+import 'package:luckez/widgets/community/community_session_gate.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/repositories/notification_repository.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_card.dart';
 
-class NotificationPage extends StatelessWidget {
+class NotificationPage extends StatefulWidget {
   const NotificationPage({
     super.key,
     required this.userId,
-    required this.currentUserName,
-    required this.isAdmin,
+    required this.session,
     required this.notificationRepository,
     required this.communityRepository,
     required this.onLoginRequired,
@@ -20,83 +22,136 @@ class NotificationPage extends StatelessWidget {
   });
 
   final String userId;
-  final String? currentUserName;
-  final bool isAdmin;
+  final ValueListenable<SessionState> session;
   final NotificationRepository notificationRepository;
   final CommunityRepository communityRepository;
   final VoidCallback onLoginRequired;
   final VoidCallback onSavedNumberNotificationPressed;
 
   @override
+  State<NotificationPage> createState() => _NotificationPageState();
+}
+
+class _NotificationPageState extends State<NotificationPage> {
+  late Stream<List<AppNotification>> _stream;
+  String? _boundUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindStream();
+    widget.session.addListener(_handleSessionChange);
+  }
+
+  void _bindStream() {
+    _stream = widget.notificationRepository.watchNotifications(widget.userId);
+    _boundUserId = widget.session.value.userId;
+  }
+
+  void _handleSessionChange() {
+    final currentId = widget.session.value.userId;
+    if (_boundUserId != currentId) {
+      _boundUserId = currentId;
+      if (currentId == widget.userId) _bindStream();
+    }
+  }
+
+  @override
+  void didUpdateWidget(NotificationPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      oldWidget.session.removeListener(_handleSessionChange);
+      widget.session.addListener(_handleSessionChange);
+    }
+    if (oldWidget.userId != widget.userId ||
+        oldWidget.notificationRepository != widget.notificationRepository ||
+        oldWidget.session != widget.session) {
+      _bindStream();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_handleSessionChange);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      appBar: AppBar(
-        title: const Text(
-          '알림',
-          style: TextStyle(
-            color: blackColor,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: blackColor),
-        actions: [
-          TextButton(
-            onPressed: () => _markAllAsRead(context),
-            child: const Text(
-              '전체 읽음',
-              style: TextStyle(fontWeight: FontWeight.w800),
+    return CommunitySessionGate(
+      session: widget.session,
+      ownerId: widget.userId,
+      title: '알림',
+      builder: (context, _) => Scaffold(
+        backgroundColor: backgroundColor,
+        appBar: AppBar(
+          title: const Text(
+            '알림',
+            style: TextStyle(
+              color: blackColor,
+              fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        top: false,
-        child: PageContentWidth(
-          child: StreamBuilder<List<AppNotification>>(
-            stream: notificationRepository.watchNotifications(userId),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const _NotificationSkeletonList();
-              }
+          centerTitle: true,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: blackColor),
+          actions: [
+            TextButton(
+              onPressed: () => _markAllAsRead(context),
+              child: const Text(
+                '전체 읽음',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: PageContentWidth(
+            child: StreamBuilder<List<AppNotification>>(
+              stream: _stream,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const _NotificationSkeletonList();
+                }
 
-              if (snapshot.hasError) {
-                return const _NotificationStateMessage(
-                  icon: Icons.cloud_off_outlined,
-                  message: '알림을 불러오지 못했어요',
-                );
-              }
-
-              final notifications = snapshot.data ?? const <AppNotification>[];
-
-              if (notifications.isEmpty) {
-                return const _NotificationStateMessage(
-                  icon: Icons.notifications_none,
-                  message: '아직 알림이 없어요',
-                );
-              }
-
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                itemCount: notifications.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final notification = notifications[index];
-
-                  return _NotificationCard(
-                    notification: notification,
-                    onTap: () => _handleNotificationTap(
-                      context,
-                      notification,
-                    ),
+                if (snapshot.hasError) {
+                  return const _NotificationStateMessage(
+                    icon: Icons.cloud_off_outlined,
+                    message: '알림을 불러오지 못했어요',
                   );
-                },
-              );
-            },
+                }
+
+                final notifications =
+                    snapshot.data ?? const <AppNotification>[];
+
+                if (notifications.isEmpty) {
+                  return const _NotificationStateMessage(
+                    icon: Icons.notifications_none,
+                    message: '아직 알림이 없어요',
+                  );
+                }
+
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                  itemCount: notifications.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final notification = notifications[index];
+
+                    return _NotificationCard(
+                      notification: notification,
+                      onTap: () => _handleNotificationTap(
+                        context,
+                        notification,
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -107,14 +162,15 @@ class NotificationPage extends StatelessWidget {
     BuildContext context,
     AppNotification notification,
   ) async {
+    if (widget.session.value.userId != widget.userId) return;
     if (!notification.isRead) {
       try {
-        await notificationRepository.markAsRead(
-          userId: userId,
+        await widget.notificationRepository.markAsRead(
+          userId: widget.userId,
           notificationId: notification.id,
         );
       } catch (_) {
-        if (!context.mounted) {
+        if (!context.mounted || widget.session.value.userId != widget.userId) {
           return;
         }
 
@@ -128,7 +184,7 @@ class NotificationPage extends StatelessWidget {
       }
     }
 
-    if (!context.mounted) {
+    if (!context.mounted || widget.session.value.userId != widget.userId) {
       return;
     }
 
@@ -140,7 +196,7 @@ class NotificationPage extends StatelessWidget {
     AppNotification notification,
   ) async {
     if (notification.targetType == AppNotificationTargetType.savedNumber) {
-      onSavedNumberNotificationPressed();
+      widget.onSavedNumberNotificationPressed();
       return;
     }
 
@@ -156,54 +212,21 @@ class NotificationPage extends StatelessWidget {
       return;
     }
 
-    try {
-      final post = await communityRepository.fetchPost(notification.targetId!);
-
-      if (!context.mounted) {
-        return;
-      }
-
-      if (post == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('게시글을 찾을 수 없어요'),
-            duration: Duration(seconds: 1),
-          ),
-        );
-        return;
-      }
-
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => CommunityPostDetailPage(
-            post: post,
-            currentUserId: userId,
-            currentUserName: currentUserName,
-            isAdmin: isAdmin,
-            onLoginRequired: onLoginRequired,
-            communityRepository: communityRepository,
-          ),
-        ),
-      );
-    } catch (_) {
-      if (!context.mounted) {
-        return;
-      }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('게시글을 불러오지 못했어요'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-    }
+    await CommunityNavigation.openPost(
+      context,
+      session: widget.session,
+      repository: widget.communityRepository,
+      onLoginRequired: widget.onLoginRequired,
+      postId: notification.targetId!,
+    );
   }
 
   Future<void> _markAllAsRead(BuildContext context) async {
+    if (widget.session.value.userId != widget.userId) return;
     try {
-      await notificationRepository.markAllAsRead(userId);
+      await widget.notificationRepository.markAllAsRead(widget.userId);
     } catch (_) {
-      if (!context.mounted) {
+      if (!context.mounted || widget.session.value.userId != widget.userId) {
         return;
       }
 

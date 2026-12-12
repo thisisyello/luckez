@@ -1,116 +1,151 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/community_liked_post.dart';
-import 'package:luckez/pages/community_post_detail_page.dart';
+import 'package:flutter/foundation.dart';
+import 'package:luckez/models/session_state.dart';
+import 'package:luckez/navigation/community_navigation.dart';
+import 'package:luckez/widgets/community/community_session_gate.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_card.dart';
 
-class LikedPostsPage extends StatelessWidget {
+class LikedPostsPage extends StatefulWidget {
   const LikedPostsPage({
     super.key,
     required this.userId,
-    required this.currentUserName,
-    required this.isAdmin,
+    required this.session,
     required this.communityRepository,
     required this.onLoginRequired,
   });
 
   final String userId;
-  final String? currentUserName;
-  final bool isAdmin;
+  final ValueListenable<SessionState> session;
   final CommunityRepository communityRepository;
   final VoidCallback onLoginRequired;
 
   @override
+  State<LikedPostsPage> createState() => _LikedPostsPageState();
+}
+
+class _LikedPostsPageState extends State<LikedPostsPage> {
+  late Stream<List<CommunityLikedPost>> _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindStream();
+    widget.session.addListener(_handleSessionChange);
+  }
+
+  void _bindStream() {
+    _stream = widget.communityRepository.watchMyLikedPosts(widget.userId);
+    _boundUserId = widget.session.value.userId;
+  }
+
+  String? _boundUserId;
+  void _handleSessionChange() {
+    final userId = widget.session.value.userId;
+    if (_boundUserId != userId) {
+      _boundUserId = userId;
+      if (userId == widget.userId) _bindStream();
+    }
+  }
+
+  @override
+  void didUpdateWidget(LikedPostsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      oldWidget.session.removeListener(_handleSessionChange);
+      widget.session.addListener(_handleSessionChange);
+    }
+    if (oldWidget.userId != widget.userId ||
+        oldWidget.communityRepository != widget.communityRepository ||
+        oldWidget.session != widget.session) {
+      _bindStream();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_handleSessionChange);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xffF7F7F8),
-      appBar: AppBar(
-        title: const Text(
-          '좋아요한 글',
-          style: TextStyle(
-            color: blackColor,
-            fontWeight: FontWeight.w800,
+    return CommunitySessionGate(
+      session: widget.session,
+      ownerId: widget.userId,
+      title: '좋아요한 글',
+      builder: (context, _) => Scaffold(
+        backgroundColor: const Color(0xffF7F7F8),
+        appBar: AppBar(
+          title: const Text(
+            '좋아요한 글',
+            style: TextStyle(
+              color: blackColor,
+              fontWeight: FontWeight.w800,
+            ),
           ),
+          centerTitle: true,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: blackColor),
         ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: blackColor),
-      ),
-      body: SafeArea(
-        top: false,
-        child: PageContentWidth(
-          child: StreamBuilder<List<CommunityLikedPost>>(
-            stream: communityRepository.watchMyLikedPosts(userId),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const _LikedPostSkeletonList();
-              }
+        body: SafeArea(
+          top: false,
+          child: PageContentWidth(
+            child: StreamBuilder<List<CommunityLikedPost>>(
+              stream: _stream,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const _LikedPostSkeletonList();
+                }
 
-              if (snapshot.hasError) {
-                return const _LikedPostStateMessage(
-                  icon: Icons.cloud_off_outlined,
-                  message: '좋아요한 글을 불러오지 못했어요',
-                );
-              }
-
-              final likedPosts = snapshot.data ?? const <CommunityLikedPost>[];
-
-              if (likedPosts.isEmpty) {
-                return const _LikedPostStateMessage(
-                  icon: Icons.favorite_border,
-                  message: '아직 좋아요한 글이 없어요',
-                );
-              }
-
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                itemCount: likedPosts.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  return _LikedPostCard(
-                    likedPost: likedPosts[index],
-                    onTap: () => _openPost(context, likedPosts[index].postId),
+                if (snapshot.hasError) {
+                  return const _LikedPostStateMessage(
+                    icon: Icons.cloud_off_outlined,
+                    message: '좋아요한 글을 불러오지 못했어요',
                   );
-                },
-              );
-            },
+                }
+
+                final likedPosts =
+                    snapshot.data ?? const <CommunityLikedPost>[];
+
+                if (likedPosts.isEmpty) {
+                  return const _LikedPostStateMessage(
+                    icon: Icons.favorite_border,
+                    message: '아직 좋아요한 글이 없어요',
+                  );
+                }
+
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                  itemCount: likedPosts.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    return _LikedPostCard(
+                      likedPost: likedPosts[index],
+                      onTap: () => _openPost(context, likedPosts[index].postId),
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),
     );
   }
 
-  Future<void> _openPost(BuildContext context, String postId) async {
-    final post = await communityRepository.fetchPost(postId);
-
-    if (!context.mounted) {
-      return;
-    }
-
-    if (post == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('게시글을 찾을 수 없어요'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-      return;
-    }
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CommunityPostDetailPage(
-          post: post,
-          currentUserId: userId,
-          currentUserName: currentUserName,
-          isAdmin: isAdmin,
-          onLoginRequired: onLoginRequired,
-          communityRepository: communityRepository,
-        ),
-      ),
+  void _openPost(BuildContext context, String postId) {
+    if (widget.session.value.userId != widget.userId) return;
+    CommunityNavigation.openPost(
+      context,
+      session: widget.session,
+      repository: widget.communityRepository,
+      onLoginRequired: widget.onLoginRequired,
+      postId: postId,
     );
   }
 }

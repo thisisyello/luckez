@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:luckez/models/community_comment.dart';
 import 'package:luckez/models/community_post.dart';
 import 'package:luckez/models/community_report.dart';
-import 'package:luckez/pages/community_post_editor_page.dart';
+import 'package:flutter/foundation.dart';
+import 'package:luckez/models/session_state.dart';
+import 'package:luckez/navigation/community_editor_navigation.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/services/community_input_validator.dart';
 import 'package:luckez/services/community_permission_policy.dart';
@@ -16,30 +18,57 @@ import 'package:luckez/widgets/community/community_report_dialog.dart';
 import 'package:luckez/widgets/community/comment_edit_dialog.dart';
 import 'package:luckez/widgets/community/delete_confirmation_dialog.dart';
 
-class CommunityPostDetailPage extends StatefulWidget {
+class CommunityPostDetailPage extends StatelessWidget {
   const CommunityPostDetailPage({
     super.key,
     required this.post,
-    required this.currentUserId,
-    required this.currentUserName,
-    required this.isAdmin,
+    required this.session,
     required this.onLoginRequired,
     required this.communityRepository,
   });
 
   final CommunityPost post;
-  final String? currentUserId;
-  final String? currentUserName;
-  final bool isAdmin;
+  final ValueListenable<SessionState> session;
   final VoidCallback onLoginRequired;
   final CommunityRepository communityRepository;
 
   @override
-  State<CommunityPostDetailPage> createState() =>
+  Widget build(BuildContext context) => ValueListenableBuilder<SessionState>(
+        valueListenable: session,
+        builder: (_, state, __) => _CommunityPostDetailContent(
+          post: post,
+          session: session,
+          currentUserId: state.userId,
+          currentUserName: state.displayName,
+          onLoginRequired: onLoginRequired,
+          communityRepository: communityRepository,
+        ),
+      );
+}
+
+class _CommunityPostDetailContent extends StatefulWidget {
+  const _CommunityPostDetailContent({
+    required this.session,
+    required this.post,
+    required this.currentUserId,
+    required this.currentUserName,
+    required this.onLoginRequired,
+    required this.communityRepository,
+  });
+
+  final CommunityPost post;
+  final ValueListenable<SessionState> session;
+  final String? currentUserId;
+  final String? currentUserName;
+  final VoidCallback onLoginRequired;
+  final CommunityRepository communityRepository;
+
+  @override
+  State<_CommunityPostDetailContent> createState() =>
       _CommunityPostDetailPageState();
 }
 
-class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
+class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
   static const _validator = CommunityInputValidator();
   static const _permissions = CommunityPermissionPolicy();
   final _commentController = TextEditingController();
@@ -54,6 +83,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
 
   int? _beginAction(String key) {
     if (!mounted ||
+        widget.session.value.userId != widget.currentUserId ||
         _isPending(key) ||
         _isPending('post-delete') ||
         (key == 'post-delete' && _pendingActions.isNotEmpty)) {
@@ -64,7 +94,9 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   }
 
   bool _isCurrentAction(int generation) =>
-      mounted && generation == _operationGeneration;
+      mounted &&
+      generation == _operationGeneration &&
+      widget.session.value.userId == widget.currentUserId;
 
   void _ensureCurrentAction(int generation) {
     if (!_isCurrentAction(generation)) {
@@ -102,7 +134,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   }
 
   @override
-  void didUpdateWidget(CommunityPostDetailPage oldWidget) {
+  void didUpdateWidget(_CommunityPostDetailContent oldWidget) {
     super.didUpdateWidget(oldWidget);
     final postChanged = oldWidget.post.id != widget.post.id;
     final repositoryChanged =
@@ -272,7 +304,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
     final previousCount = _likeCount;
     final repository = widget.communityRepository;
     final postId = _post.id;
-    final userName = widget.currentUserName ?? '익명';
+    final userName = widget.session.value.displayName ?? '익명';
     setState(() {
       _likeCount = (_likeCount + (isLiked ? -1 : 1)).clamp(0, 1 << 31);
     });
@@ -291,27 +323,27 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
 
   bool get _canEditPost {
     return _permissions.canEdit(
-        userId: widget.currentUserId, authorId: _post.authorId);
+        userId: widget.session.value.userId, authorId: _post.authorId);
   }
 
   bool get _canDeletePost {
     return _permissions.canDelete(
-      userId: widget.currentUserId,
+      userId: widget.session.value.userId,
       authorId: _post.authorId,
-      isAdmin: widget.isAdmin,
+      isAdmin: widget.session.value.isAdmin,
     );
   }
 
   bool _canEditComment(CommunityComment comment) {
     return _permissions.canEdit(
-        userId: widget.currentUserId, authorId: comment.authorId);
+        userId: widget.session.value.userId, authorId: comment.authorId);
   }
 
   bool _canDeleteComment(CommunityComment comment) {
     return _permissions.canDelete(
-      userId: widget.currentUserId,
+      userId: widget.session.value.userId,
       authorId: comment.authorId,
-      isAdmin: widget.isAdmin,
+      isAdmin: widget.session.value.isAdmin,
     );
   }
 
@@ -361,24 +393,16 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
     final post = _post;
     final repository = widget.communityRepository;
     try {
-      final result =
-          await Navigator.of(context).push<CommunityPostEditorResult>(
-        MaterialPageRoute(
-          builder: (_) => CommunityPostEditorPage(
-            initialTitle: post.title,
-            initialContent: post.content,
-            appBarTitle: '글 수정',
-            submitLabel: '수정',
-            savingLabel: '수정 중',
-            onSubmit: ({required title, required content}) async {
-              _ensureCurrentAction(generation);
-              if (!_canEditPost) throw StateError('Post edit is not allowed.');
-              await repository.updatePost(
-                  postId: post.id, title: title, content: content);
-              _ensureCurrentAction(generation);
-            },
-          ),
-        ),
+      final result = await CommunityEditorNavigation.open(
+        context,
+        post: post,
+        onSubmit: ({required title, required content}) async {
+          _ensureCurrentAction(generation);
+          if (!_canEditPost) throw StateError('Post edit is not allowed.');
+          await repository.updatePost(
+              postId: post.id, title: title, content: content);
+          _ensureCurrentAction(generation);
+        },
       );
       if (!_isCurrentAction(generation) || result == null) return;
       setState(() {
@@ -442,7 +466,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
     if (generation == null) return;
     final postId = _post.id;
     final repository = widget.communityRepository;
-    final userName = widget.currentUserName ?? '익명';
+    final userName = widget.session.value.displayName ?? '익명';
     try {
       await repository.createComment(
         postId: postId,

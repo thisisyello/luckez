@@ -291,10 +291,11 @@ class AccountPageContent extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => MyPostsPage(
           userId: userId,
-          currentUserName: _session.displayName,
-          isAdmin: _session.isAdmin,
+          session: session,
           communityRepository: _communityRepository,
-          onLoginRequired: () {},
+          onLoginRequired: () {
+            if (context.mounted) _openAuthFlow(context, AuthScreen.login);
+          },
         ),
       ),
     );
@@ -311,10 +312,11 @@ class AccountPageContent extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => LikedPostsPage(
           userId: userId,
-          currentUserName: _session.displayName,
-          isAdmin: _session.isAdmin,
+          session: session,
           communityRepository: _communityRepository,
-          onLoginRequired: () {},
+          onLoginRequired: () {
+            if (context.mounted) _openAuthFlow(context, AuthScreen.login);
+          },
         ),
       ),
     );
@@ -331,10 +333,11 @@ class AccountPageContent extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) => MyCommentsPage(
           userId: userId,
-          currentUserName: _session.displayName,
-          isAdmin: _session.isAdmin,
+          session: session,
           communityRepository: _communityRepository,
-          onLoginRequired: () {},
+          onLoginRequired: () {
+            if (context.mounted) _openAuthFlow(context, AuthScreen.login);
+          },
         ),
       ),
     );

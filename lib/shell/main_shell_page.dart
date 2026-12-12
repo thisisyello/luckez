@@ -256,9 +256,7 @@ class _MainShellPageState extends State<MainShellPage> {
                 ),
           CommunityPage(
             bottomBarExtent: shellBottomBarExtent(context),
-            currentUserId: currentUserId,
-            currentUserName: _currentUserName,
-            isAdmin: _isAdmin,
+            session: _sessionController,
             onLoginRequired: () {
               _showComingSoonMessage('커뮤니티 글쓰기는 로그인이 필요해요');
               _openAccountPage();
@@ -279,8 +277,6 @@ class _MainShellPageState extends State<MainShellPage> {
   }
 
   int get _purchasedNumbersCount => _savedNumbersController.purchasedCount;
-
-  String? get _currentUserName => _sessionController.displayName;
 
   String? get _currentUserPhotoUrl => _sessionController.photoUrl;
 
@@ -303,8 +299,7 @@ class _MainShellPageState extends State<MainShellPage> {
       MaterialPageRoute(
         builder: (_) => NotificationPage(
           userId: userId,
-          currentUserName: _currentUserName,
-          isAdmin: _isAdmin,
+          session: _sessionController,
           notificationRepository: _notificationRepository,
           communityRepository: _communityRepository,
           onLoginRequired: () {

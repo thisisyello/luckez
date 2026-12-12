@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/community_test_session.dart';
 import 'package:luckez/models/community_comment.dart';
 import 'package:luckez/models/community_post.dart';
 import 'package:luckez/pages/community_page.dart';
@@ -29,9 +30,8 @@ Widget _detail(_Repository repository, {String id = 'post', int likes = 0}) =>
     MaterialApp(
         home: CommunityPostDetailPage(
       post: post(id: id, likes: likes),
-      currentUserId: 'author',
-      currentUserName: 'Author',
-      isAdmin: false,
+      session: communitySession(
+          userId: 'author', displayName: 'Author', isAdmin: false),
       onLoginRequired: () {},
       communityRepository: repository,
     ));
@@ -278,9 +278,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: CommunityPage(
-      currentUserId: 'author',
-      currentUserName: 'Author',
-      isAdmin: false,
+      session: communitySession(
+          userId: 'author', displayName: 'Author', isAdmin: false),
       onLoginRequired: () {},
       bottomBarExtent: 76,
       communityRepository: repository,

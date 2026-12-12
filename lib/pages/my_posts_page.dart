@@ -1,82 +1,136 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/community_post.dart';
-import 'package:luckez/pages/community_post_detail_page.dart';
+import 'package:flutter/foundation.dart';
+import 'package:luckez/models/session_state.dart';
+import 'package:luckez/navigation/community_navigation.dart';
+import 'package:luckez/widgets/community/community_session_gate.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_card.dart';
 
-class MyPostsPage extends StatelessWidget {
+class MyPostsPage extends StatefulWidget {
   const MyPostsPage({
     super.key,
     required this.userId,
-    required this.currentUserName,
-    required this.isAdmin,
+    required this.session,
     required this.communityRepository,
     required this.onLoginRequired,
   });
 
   final String userId;
-  final String? currentUserName;
-  final bool isAdmin;
+  final ValueListenable<SessionState> session;
   final CommunityRepository communityRepository;
   final VoidCallback onLoginRequired;
 
   @override
+  State<MyPostsPage> createState() => _MyPostsPageState();
+}
+
+class _MyPostsPageState extends State<MyPostsPage> {
+  late Stream<List<CommunityPost>> _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindStream();
+    widget.session.addListener(_handleSessionChange);
+  }
+
+  void _bindStream() {
+    _stream = widget.communityRepository.watchMyPosts(widget.userId);
+    _boundUserId = widget.session.value.userId;
+  }
+
+  String? _boundUserId;
+  void _handleSessionChange() {
+    final userId = widget.session.value.userId;
+    if (_boundUserId != userId) {
+      _boundUserId = userId;
+      if (userId == widget.userId) _bindStream();
+    }
+  }
+
+  @override
+  void didUpdateWidget(MyPostsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session != widget.session) {
+      oldWidget.session.removeListener(_handleSessionChange);
+      widget.session.addListener(_handleSessionChange);
+    }
+    if (oldWidget.userId != widget.userId ||
+        oldWidget.communityRepository != widget.communityRepository ||
+        oldWidget.session != widget.session) {
+      _bindStream();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.session.removeListener(_handleSessionChange);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xffF7F7F8),
-      appBar: AppBar(
-        title: const Text(
-          '내가 쓴 글',
-          style: TextStyle(
-            color: blackColor,
-            fontWeight: FontWeight.w800,
+    return CommunitySessionGate(
+      session: widget.session,
+      ownerId: widget.userId,
+      title: '내가 쓴 글',
+      builder: (context, _) => Scaffold(
+        backgroundColor: const Color(0xffF7F7F8),
+        appBar: AppBar(
+          title: const Text(
+            '내가 쓴 글',
+            style: TextStyle(
+              color: blackColor,
+              fontWeight: FontWeight.w800,
+            ),
           ),
+          centerTitle: true,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: blackColor),
         ),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: blackColor),
-      ),
-      body: SafeArea(
-        top: false,
-        child: PageContentWidth(
-          child: StreamBuilder<List<CommunityPost>>(
-            stream: communityRepository.watchMyPosts(userId),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const _MyPostSkeletonList();
-              }
+        body: SafeArea(
+          top: false,
+          child: PageContentWidth(
+            child: StreamBuilder<List<CommunityPost>>(
+              stream: _stream,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const _MyPostSkeletonList();
+                }
 
-              if (snapshot.hasError) {
-                return const _MyPostStateMessage(
-                  icon: Icons.cloud_off_outlined,
-                  message: '내가 쓴 글을 불러오지 못했어요',
-                );
-              }
-
-              final posts = snapshot.data ?? const <CommunityPost>[];
-
-              if (posts.isEmpty) {
-                return const _MyPostStateMessage(
-                  icon: Icons.article_outlined,
-                  message: '아직 작성한 글이 없어요',
-                );
-              }
-
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-                itemCount: posts.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  return _MyPostCard(
-                    post: posts[index],
-                    onTap: () => _openPost(context, posts[index]),
+                if (snapshot.hasError) {
+                  return const _MyPostStateMessage(
+                    icon: Icons.cloud_off_outlined,
+                    message: '내가 쓴 글을 불러오지 못했어요',
                   );
-                },
-              );
-            },
+                }
+
+                final posts = snapshot.data ?? const <CommunityPost>[];
+
+                if (posts.isEmpty) {
+                  return const _MyPostStateMessage(
+                    icon: Icons.article_outlined,
+                    message: '아직 작성한 글이 없어요',
+                  );
+                }
+
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                  itemCount: posts.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    return _MyPostCard(
+                      post: posts[index],
+                      onTap: () => _openPost(context, posts[index]),
+                    );
+                  },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -84,17 +138,14 @@ class MyPostsPage extends StatelessWidget {
   }
 
   void _openPost(BuildContext context, CommunityPost post) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CommunityPostDetailPage(
-          post: post,
-          currentUserId: userId,
-          currentUserName: currentUserName,
-          isAdmin: isAdmin,
-          onLoginRequired: onLoginRequired,
-          communityRepository: communityRepository,
-        ),
-      ),
+    if (widget.session.value.userId != widget.userId) return;
+    CommunityNavigation.openPost(
+      context,
+      session: widget.session,
+      repository: widget.communityRepository,
+      onLoginRequired: widget.onLoginRequired,
+      postId: post.id,
+      initialPost: post,
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import '../support/community_test_session.dart';
 import 'package:luckez/models/community_comment.dart';
 import 'package:luckez/models/community_post.dart';
 import 'package:luckez/pages/community_post_detail_page.dart';
@@ -24,9 +25,8 @@ void main() {
           likeCount: 0,
           createdAt: DateTime(2026, 1, 1),
         ),
-        currentUserId: userId,
-        currentUserName: 'User',
-        isAdmin: isAdmin,
+        session: communitySession(
+            userId: userId, displayName: 'User', isAdmin: isAdmin),
         onLoginRequired: onLoginRequired ?? () {},
         communityRepository: _TestRepository(),
       ),

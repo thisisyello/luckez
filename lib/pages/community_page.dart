@@ -1,19 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:luckez/models/community_post.dart';
-import 'package:luckez/pages/community_post_detail_page.dart';
-import 'package:luckez/pages/community_post_editor_page.dart';
+import 'package:flutter/foundation.dart';
+import 'package:luckez/models/session_state.dart';
+import 'package:luckez/navigation/community_navigation.dart';
+import 'package:luckez/navigation/community_editor_navigation.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/services/community_permission_policy.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
 import 'package:luckez/widgets/app_card.dart';
 
-class CommunityPage extends StatelessWidget {
+class CommunityPage extends StatefulWidget {
   const CommunityPage({
     super.key,
-    required this.currentUserId,
-    required this.currentUserName,
-    required this.isAdmin,
+    required this.session,
     required this.onLoginRequired,
     required this.bottomBarExtent,
     this.communityRepository,
@@ -22,109 +22,135 @@ class CommunityPage extends StatelessWidget {
   static final _communityRepository = CommunityRepository();
   static const _permissions = CommunityPermissionPolicy();
 
-  final String? currentUserId;
-  final String? currentUserName;
-  final bool isAdmin;
+  final ValueListenable<SessionState> session;
   final VoidCallback onLoginRequired;
   final double bottomBarExtent;
   final CommunityRepository? communityRepository;
 
+  @override
+  State<CommunityPage> createState() => _CommunityPageState();
+}
+
+class _CommunityPageState extends State<CommunityPage> {
+  late Stream<List<CommunityPost>> _postsStream;
   CommunityRepository get _repository =>
-      communityRepository ?? _communityRepository;
+      widget.communityRepository ?? CommunityPage._communityRepository;
+
+  @override
+  void initState() {
+    super.initState();
+    _postsStream = _repository.watchPosts();
+  }
+
+  @override
+  void didUpdateWidget(CommunityPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.communityRepository != widget.communityRepository) {
+      _postsStream = _repository.watchPosts();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final buttonBottom = bottomBarExtent + shellFloatingActionGap;
+    final buttonBottom = widget.bottomBarExtent + shellFloatingActionGap;
     final listBottomPadding = buttonBottom + 56 + shellFloatingActionGap;
-    return ColoredBox(
-      color: const Color(0xffF7F7F8),
-      child: PageContentWidth(
-        child: Stack(
-          children: [
-            StreamBuilder<List<CommunityPost>>(
-              stream: _repository.watchPosts(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return _CommunitySkeletonList(
-                      bottomPadding: listBottomPadding);
-                }
+    return ValueListenableBuilder<SessionState>(
+      valueListenable: widget.session,
+      builder: (context, state, _) {
+        final currentUserId = state.userId;
+        return ColoredBox(
+          color: const Color(0xffF7F7F8),
+          child: PageContentWidth(
+            child: Stack(
+              children: [
+                StreamBuilder<List<CommunityPost>>(
+                  stream: _postsStream,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return _CommunitySkeletonList(
+                          bottomPadding: listBottomPadding);
+                    }
 
-                if (snapshot.hasError) {
-                  return const _CommunityStateMessage(
-                    icon: Icons.cloud_off_outlined,
-                    message: '게시글을 불러오지 못했어요',
-                  );
-                }
+                    if (snapshot.hasError) {
+                      return const _CommunityStateMessage(
+                        icon: Icons.cloud_off_outlined,
+                        message: '게시글을 불러오지 못했어요',
+                      );
+                    }
 
-                final posts = snapshot.data ?? const <CommunityPost>[];
+                    final posts = snapshot.data ?? const <CommunityPost>[];
 
-                if (posts.isEmpty) {
-                  return const _CommunityStateMessage(
-                    icon: Icons.forum_outlined,
-                    message: '아직 작성된 글이 없어요',
-                  );
-                }
+                    if (posts.isEmpty) {
+                      return const _CommunityStateMessage(
+                        icon: Icons.forum_outlined,
+                        message: '아직 작성된 글이 없어요',
+                      );
+                    }
 
-                return ListView.separated(
-                  padding: EdgeInsets.fromLTRB(20, 12, 20, listBottomPadding),
-                  itemCount: posts.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    return _CommunityPostCard(
-                      key: ValueKey(posts[index].id),
-                      post: posts[index],
-                      communityRepository: _repository,
-                      currentUserId: currentUserId,
-                      currentUserName: currentUserName,
-                      isAdmin: isAdmin,
-                      onLoginRequired: onLoginRequired,
+                    return ListView.separated(
+                      padding:
+                          EdgeInsets.fromLTRB(20, 12, 20, listBottomPadding),
+                      itemCount: posts.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        return _CommunityPostCard(
+                          key: ValueKey(posts[index].id),
+                          post: posts[index],
+                          communityRepository: _repository,
+                          currentUserId: currentUserId,
+                          session: widget.session,
+                          onLoginRequired: widget.onLoginRequired,
+                        );
+                      },
                     );
                   },
-                );
-              },
-            ),
-            Positioned(
-              right: 20,
-              bottom: buttonBottom,
-              child: FloatingActionButton.extended(
-                onPressed: () => _openEditor(context),
-                backgroundColor: mainColor,
-                foregroundColor: whiteColor,
-                elevation: 0,
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text(
-                  '글쓰기',
-                  style: TextStyle(fontWeight: FontWeight.w800),
                 ),
-              ),
+                Positioned(
+                  right: 20,
+                  bottom: buttonBottom,
+                  child: FloatingActionButton.extended(
+                    onPressed: () => _openEditor(context),
+                    backgroundColor: mainColor,
+                    foregroundColor: whiteColor,
+                    elevation: 0,
+                    icon: const Icon(Icons.edit_outlined),
+                    label: const Text(
+                      '글쓰기',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
   void _openEditor(BuildContext context) {
-    final userId = currentUserId;
-
-    if (!_permissions.canInteract(userId)) {
-      onLoginRequired();
+    final userId = widget.session.value.userId;
+    if (!CommunityPage._permissions.canInteract(userId)) {
+      widget.onLoginRequired();
       return;
     }
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => CommunityPostEditorPage(
-          onSubmit: ({required title, required content}) {
-            return _repository.createPost(
-              title: title,
-              content: content,
-              authorId: userId!,
-              authorName: currentUserName ?? '익명',
-            );
-          },
-        ),
-      ),
+    final repository = _repository;
+    CommunityEditorNavigation.open(
+      context,
+      onSubmit: ({required title, required content}) async {
+        if (!context.mounted || widget.session.value.userId != userId) {
+          throw StateError('Community widget.session has changed.');
+        }
+        await repository.createPost(
+          title: title,
+          content: content,
+          authorId: userId!,
+          authorName: widget.session.value.displayName ?? '익명',
+        );
+        if (!context.mounted || widget.session.value.userId != userId) {
+          throw StateError('Community widget.session has changed.');
+        }
+      },
     );
   }
 }
@@ -136,16 +162,14 @@ class _CommunityPostCard extends StatefulWidget {
     required this.post,
     required this.communityRepository,
     required this.currentUserId,
-    required this.currentUserName,
-    required this.isAdmin,
+    required this.session,
     required this.onLoginRequired,
   });
 
   final CommunityPost post;
   final CommunityRepository communityRepository;
   final String? currentUserId;
-  final String? currentUserName;
-  final bool isAdmin;
+  final ValueListenable<SessionState> session;
   final VoidCallback onLoginRequired;
 
   @override
@@ -189,20 +213,14 @@ class _CommunityPostCardState extends State<_CommunityPostCard> {
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => CommunityPostDetailPage(
-                post: widget.post,
-                currentUserId: widget.currentUserId,
-                currentUserName: widget.currentUserName,
-                isAdmin: widget.isAdmin,
-                onLoginRequired: widget.onLoginRequired,
-                communityRepository: widget.communityRepository,
-              ),
-            ),
-          );
-        },
+        onTap: () => CommunityNavigation.openPost(
+          context,
+          session: widget.session,
+          repository: widget.communityRepository,
+          onLoginRequired: widget.onLoginRequired,
+          postId: widget.post.id,
+          initialPost: widget.post,
+        ),
         child: AppCard(
           showShadow: false,
           child: Column(
@@ -304,16 +322,16 @@ class _CommunityPostCardState extends State<_CommunityPostCard> {
   }
 
   Future<void> _toggleLike() async {
-    final userId = widget.currentUserId;
+    final userId = widget.session.value.userId;
     if (!_CommunityPostCard._permissions.canInteract(userId)) {
       widget.onLoginRequired();
       return;
     }
-    if (_isLiking) return;
+    if (_isLiking || userId != widget.currentUserId) return;
     final generation = _generation;
     final repository = widget.communityRepository;
     final postId = widget.post.id;
-    final userName = widget.currentUserName ?? '익명';
+    final userName = widget.session.value.displayName ?? '익명';
     setState(() => _isLiking = true);
     try {
       await repository.togglePostLike(
@@ -321,6 +339,7 @@ class _CommunityPostCardState extends State<_CommunityPostCard> {
     } catch (_) {
       if (mounted &&
           generation == _generation &&
+          widget.session.value.userId == userId &&
           ModalRoute.of(context)?.isCurrent == true) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('좋아요 처리에 실패했어요'),
@@ -328,7 +347,9 @@ class _CommunityPostCardState extends State<_CommunityPostCard> {
         ));
       }
     } finally {
-      if (mounted && generation == _generation) {
+      if (mounted &&
+          generation == _generation &&
+          widget.session.value.userId == userId) {
         setState(() => _isLiking = false);
       }
     }
