@@ -6,8 +6,13 @@ import 'package:luckez/pages/community_post_editor_page.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/theme/app_colors.dart';
 import 'package:luckez/theme/app_layout.dart';
-import 'package:luckez/widgets/app_button.dart';
-import 'package:luckez/widgets/app_card.dart';
+import 'package:luckez/widgets/community/post_content_card.dart';
+import 'package:luckez/widgets/community/comment_input.dart';
+import 'package:luckez/widgets/community/comment_tile.dart';
+import 'package:luckez/widgets/community/comment_section.dart';
+import 'package:luckez/widgets/community/community_report_dialog.dart';
+import 'package:luckez/widgets/community/comment_edit_dialog.dart';
+import 'package:luckez/widgets/community/delete_confirmation_dialog.dart';
 
 class CommunityPostDetailPage extends StatefulWidget {
   const CommunityPostDetailPage({
@@ -127,7 +132,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
-              _PostContentCard(
+              PostContentCard(
                 post: _post,
                 formattedDate: _formatFullDate(_post.createdAt),
                 isLikedStream: _isLikedStream,
@@ -141,13 +146,13 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting &&
                       !snapshot.hasData) {
-                    return const _CommentSectionSkeleton();
+                    return const CommentSectionSkeleton();
                   }
 
                   if (snapshot.hasError) {
-                    return _CommentSectionShell(
+                    return CommentSection(
                       count: widget.post.commentCount,
-                      child: const _CommentStateMessage(
+                      child: const CommentStateMessage(
                         icon: Icons.cloud_off_outlined,
                         message: '댓글을 불러오지 못했어요',
                       ),
@@ -156,11 +161,11 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
 
                   final comments = snapshot.data ?? const <CommunityComment>[];
 
-                  return _CommentSectionShell(
+                  return CommentSection(
                     count: comments.length,
                     child: Column(
                       children: [
-                        _CommentInput(
+                        CommentInput(
                           controller: _commentController,
                           isLoggedIn: widget.currentUserId != null,
                           isSubmitting: _isSubmittingComment,
@@ -169,13 +174,13 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
                         ),
                         const SizedBox(height: 14),
                         if (comments.isEmpty)
-                          const _CommentStateMessage(
+                          const CommentStateMessage(
                             icon: Icons.mode_comment_outlined,
                             message: '아직 댓글이 없어요',
                           )
                         else
                           ...comments.map(
-                            (comment) => _CommentTile(
+                            (comment) => CommentTile(
                               comment: comment,
                               canEdit: _canEditComment(comment),
                               canDelete: _canDeleteComment(comment),
@@ -266,9 +271,9 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
       return;
     }
 
-    final report = await showDialog<_ReportDialogResult>(
+    final report = await showDialog<CommunityReportDialogResult>(
       context: context,
-      builder: (_) => const _ReportDialog(),
+      builder: (_) => const CommunityReportDialog(),
     );
 
     if (report == null || !mounted) {
@@ -354,7 +359,7 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
 
     final updatedContent = await showDialog<String>(
       context: context,
-      builder: (_) => _CommentEditDialog(initialContent: comment.content),
+      builder: (_) => CommentEditDialog(initialContent: comment.content),
     );
 
     final content = updatedContent?.trim();
@@ -431,22 +436,10 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   Future<void> _confirmDeleteComment(CommunityComment comment) async {
     final shouldDelete = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('댓글을 삭제할까요?'),
-          content: const Text('삭제한 댓글은 목록에서 보이지 않아요.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('취소'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('삭제'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const DeleteConfirmationDialog(
+        title: '댓글을 삭제할까요?',
+        message: '삭제한 댓글은 목록에서 보이지 않아요.',
+      ),
     );
 
     if (shouldDelete != true || !mounted) {
@@ -475,22 +468,10 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
   Future<void> _confirmDelete(BuildContext context) async {
     final shouldDelete = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('게시글을 삭제할까요?'),
-          content: const Text('삭제한 글은 목록에서 보이지 않아요.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('취소'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('삭제'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const DeleteConfirmationDialog(
+        title: '게시글을 삭제할까요?',
+        message: '삭제한 글은 목록에서 보이지 않아요.',
+      ),
     );
 
     if (shouldDelete != true || !context.mounted) {
@@ -555,650 +536,5 @@ class _CommunityPostDetailPageState extends State<CommunityPostDetailPage> {
 
   String _twoDigits(int value) {
     return value.toString().padLeft(2, '0');
-  }
-}
-
-class _ReportDialogResult {
-  const _ReportDialogResult({
-    required this.reason,
-    required this.description,
-  });
-
-  final CommunityReportReason reason;
-  final String description;
-}
-
-class _ReportDialog extends StatefulWidget {
-  const _ReportDialog();
-
-  @override
-  State<_ReportDialog> createState() => _ReportDialogState();
-}
-
-class _ReportDialogState extends State<_ReportDialog> {
-  final descriptionController = TextEditingController();
-  var selectedReason = CommunityReportReason.spam;
-
-  @override
-  void dispose() {
-    descriptionController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('신고할까요?'),
-      content: SizedBox(
-        width: 320,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              '허위 신고나 남용은 서비스 이용에 제한이 있을 수 있어요.',
-              style: TextStyle(
-                color: redColor,
-                fontSize: 12,
-                height: 1.35,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 24),
-            DropdownButtonFormField<CommunityReportReason>(
-              initialValue: selectedReason,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: '신고 사유',
-              ),
-              items: CommunityReportReason.values
-                  .map(
-                    (reason) => DropdownMenuItem(
-                      value: reason,
-                      child: Text(
-                        reason.label,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (reason) {
-                if (reason == null) {
-                  return;
-                }
-
-                setState(() {
-                  selectedReason = reason;
-                });
-              },
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: descriptionController,
-              minLines: 2,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                labelText: '추가 설명',
-                hintText: '선택 입력',
-                alignLabelWithHint: true,
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('취소'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(
-            _ReportDialogResult(
-              reason: selectedReason,
-              description: descriptionController.text,
-            ),
-          ),
-          child: const Text('신고'),
-        ),
-      ],
-    );
-  }
-}
-
-class _CommentEditDialog extends StatefulWidget {
-  const _CommentEditDialog({required this.initialContent});
-
-  final String initialContent;
-
-  @override
-  State<_CommentEditDialog> createState() => _CommentEditDialogState();
-}
-
-class _CommentEditDialogState extends State<_CommentEditDialog> {
-  late final TextEditingController controller;
-
-  @override
-  void initState() {
-    super.initState();
-    controller = TextEditingController(text: widget.initialContent);
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('댓글 수정'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        minLines: 1,
-        maxLines: 4,
-        textInputAction: TextInputAction.newline,
-        decoration: const InputDecoration(
-          hintText: '댓글을 입력하세요',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('취소'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(controller.text.trim()),
-          child: const Text('수정'),
-        ),
-      ],
-    );
-  }
-}
-
-class _PostContentCard extends StatelessWidget {
-  const _PostContentCard({
-    required this.post,
-    required this.formattedDate,
-    required this.isLikedStream,
-    required this.likeCount,
-    required this.onToggleLike,
-  });
-
-  final CommunityPost post;
-  final String formattedDate;
-  final Stream<bool> isLikedStream;
-  final int likeCount;
-  final Future<void> Function(bool isLiked) onToggleLike;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(18),
-      showShadow: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            post.title.isEmpty ? '제목 없음' : post.title,
-            style: const TextStyle(
-              color: blackColor,
-              fontSize: 20,
-              height: 1.25,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  post.authorName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: greyColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Text(
-                formattedDate,
-                style: const TextStyle(
-                  color: greyColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          const Divider(height: 1, color: Color(0xffEEEEEE)),
-          const SizedBox(height: 18),
-          Text(
-            post.content,
-            style: const TextStyle(
-              color: Color(0xff333333),
-              fontSize: 15,
-              height: 1.55,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 18),
-          StreamBuilder<bool>(
-            stream: isLikedStream,
-            initialData: false,
-            builder: (context, snapshot) {
-              final isLiked = snapshot.data ?? false;
-
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: _PostLikeButton(
-                  isLiked: isLiked,
-                  likeCount: likeCount,
-                  onPressed: () => onToggleLike(isLiked),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PostLikeButton extends StatelessWidget {
-  const _PostLikeButton({
-    required this.isLiked,
-    required this.likeCount,
-    required this.onPressed,
-  });
-
-  final bool isLiked;
-  final int likeCount;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(
-        isLiked ? Icons.favorite : Icons.favorite_border,
-        size: 18,
-      ),
-      label: Text('좋아요 $likeCount'),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: isLiked ? mainColor : greyColor,
-        side: BorderSide(
-          color: isLiked ? mainColor : borderColor,
-        ),
-        visualDensity: VisualDensity.compact,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        textStyle: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
-class _CommentSectionShell extends StatelessWidget {
-  const _CommentSectionShell({
-    required this.count,
-    required this.child,
-  });
-
-  final int count;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(18),
-      showShadow: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.mode_comment_outlined,
-                color: greyColor,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '댓글 $count개',
-                style: const TextStyle(
-                  color: blackColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _CommentInput extends StatefulWidget {
-  const _CommentInput({
-    required this.controller,
-    required this.isLoggedIn,
-    required this.isSubmitting,
-    required this.onLoginRequired,
-    required this.onSubmit,
-  });
-
-  final TextEditingController controller;
-  final bool isLoggedIn;
-  final bool isSubmitting;
-  final VoidCallback onLoginRequired;
-  final VoidCallback onSubmit;
-
-  @override
-  State<_CommentInput> createState() => _CommentInputState();
-}
-
-class _CommentInputState extends State<_CommentInput> {
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_handleTextChanged);
-  }
-
-  @override
-  void didUpdateWidget(_CommentInput oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    if (oldWidget.controller == widget.controller) {
-      return;
-    }
-
-    oldWidget.controller.removeListener(_handleTextChanged);
-    widget.controller.addListener(_handleTextChanged);
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_handleTextChanged);
-    super.dispose();
-  }
-
-  void _handleTextChanged() {
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.isLoggedIn) {
-      return AppButton.secondary(
-        label: '로그인하고 댓글 쓰기',
-        onPressed: widget.onLoginRequired,
-        height: 46,
-      );
-    }
-
-    final canSubmit =
-        widget.controller.text.trim().isNotEmpty && !widget.isSubmitting;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: TextField(
-            controller: widget.controller,
-            minLines: 1,
-            maxLines: 3,
-            decoration: InputDecoration(
-              hintText: '댓글을 입력하세요',
-              hintStyle: const TextStyle(
-                color: greyColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-              filled: true,
-              fillColor: const Color(0xffF7F7F8),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        SizedBox(
-          height: 46,
-          child: AppButton.primary(
-            label: '등록',
-            onPressed: canSubmit ? widget.onSubmit : null,
-            isLoading: widget.isSubmitting,
-            height: 46,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-enum _CommentAction { edit, report, delete }
-
-class _CommentTile extends StatelessWidget {
-  const _CommentTile({
-    required this.comment,
-    required this.canEdit,
-    required this.canDelete,
-    required this.formattedDate,
-    required this.onEdit,
-    required this.onDelete,
-    required this.onReport,
-  });
-
-  final CommunityComment comment;
-  final bool canEdit;
-  final bool canDelete;
-  final String formattedDate;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-  final VoidCallback onReport;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: Color(0xffF1F1F1)),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  comment.authorName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: blackColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Text(
-                formattedDate,
-                style: const TextStyle(
-                  color: greyColor,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 2),
-              PopupMenuButton<_CommentAction>(
-                tooltip: '댓글 메뉴',
-                padding: EdgeInsets.zero,
-                icon: const Icon(
-                  Icons.more_horiz,
-                  size: 20,
-                  color: greyColor,
-                ),
-                onSelected: (action) {
-                  switch (action) {
-                    case _CommentAction.edit:
-                      onEdit();
-                      break;
-                    case _CommentAction.report:
-                      onReport();
-                      break;
-                    case _CommentAction.delete:
-                      onDelete();
-                      break;
-                  }
-                },
-                itemBuilder: (_) => [
-                  if (canEdit)
-                    const PopupMenuItem(
-                      value: _CommentAction.edit,
-                      child: Row(
-                        children: [
-                          Icon(Icons.edit_outlined, size: 18),
-                          SizedBox(width: 12),
-                          Text('수정'),
-                        ],
-                      ),
-                    ),
-                  const PopupMenuItem(
-                    value: _CommentAction.report,
-                    child: Row(
-                      children: [
-                        Icon(Icons.flag_outlined, size: 18),
-                        SizedBox(width: 12),
-                        Text('신고'),
-                      ],
-                    ),
-                  ),
-                  if (canDelete)
-                    const PopupMenuItem(
-                      value: _CommentAction.delete,
-                      child: Row(
-                        children: [
-                          Icon(Icons.delete_outline, size: 18),
-                          SizedBox(width: 12),
-                          Text('삭제'),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            comment.content,
-            style: const TextStyle(
-              color: Color(0xff333333),
-              fontSize: 14,
-              height: 1.4,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CommentStateMessage extends StatelessWidget {
-  const _CommentStateMessage({
-    required this.icon,
-    required this.message,
-  });
-
-  final IconData icon;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 18),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: greyColor, size: 24),
-            const SizedBox(height: 8),
-            Text(
-              message,
-              style: const TextStyle(
-                color: greyColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CommentSectionSkeleton extends StatelessWidget {
-  const _CommentSectionSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.all(18),
-      showShadow: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          _SkeletonLine(width: 96, height: 16),
-          SizedBox(height: 16),
-          _SkeletonLine(width: double.infinity, height: 14),
-          SizedBox(height: 8),
-          _SkeletonLine(width: 180, height: 14),
-        ],
-      ),
-    );
-  }
-}
-
-class _SkeletonLine extends StatelessWidget {
-  const _SkeletonLine({
-    required this.width,
-    required this.height,
-  });
-
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: const Color(0xffEEEEEE),
-        borderRadius: BorderRadius.circular(4),
-      ),
-    );
   }
 }
