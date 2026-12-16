@@ -17,8 +17,13 @@ class CommunityNavigation {
     required VoidCallback onLoginRequired,
     required String postId,
     CommunityPost? initialPost,
+    bool Function()? isActive,
   }) async {
-    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!context.mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        isActive?.call() == false) {
+      return;
+    }
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final origin = ModalRoute.of(context)!;
@@ -44,7 +49,8 @@ class CommunityNavigation {
       // 로딩을 닫고 나갔거나 다른 경로로 이동했다면 뒤늦게 상세를 열지 않습니다.
       final canContinue = context.mounted &&
           loading.isCurrent &&
-          session.value.userId == userId;
+          session.value.userId == userId &&
+          isActive?.call() != false;
       if (navigator.mounted && loading.isActive) {
         if (loading.isCurrent) {
           navigator.pop();
@@ -65,7 +71,8 @@ class CommunityNavigation {
 
     if (!context.mounted ||
         !origin.isCurrent ||
-        session.value.userId != userId) {
+        session.value.userId != userId ||
+        isActive?.call() == false) {
       return;
     }
     await navigator.push<void>(MaterialPageRoute(

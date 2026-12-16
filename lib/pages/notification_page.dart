@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:luckez/models/app_notification.dart';
 import 'package:flutter/foundation.dart';
 import 'package:luckez/models/session_state.dart';
-import 'package:luckez/navigation/community_navigation.dart';
+import 'package:luckez/navigation/notification_navigation.dart';
 import 'package:luckez/widgets/community/community_session_gate.dart';
 import 'package:luckez/repositories/community_repository.dart';
 import 'package:luckez/repositories/notification_repository.dart';
@@ -70,6 +70,7 @@ class _NotificationPageState extends State<NotificationPage> {
     }
     if (oldWidget.userId != widget.userId ||
         oldWidget.notificationRepository != widget.notificationRepository ||
+        oldWidget.communityRepository != widget.communityRepository ||
         oldWidget.session != widget.session) {
       _actionGeneration++;
       _openingNotificationId = null;
@@ -186,7 +187,16 @@ class _NotificationPageState extends State<NotificationPage> {
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
-      await _openNotificationTarget(context, notification);
+      await NotificationNavigation.open(
+        context,
+        notification: notification,
+        ownerId: widget.userId,
+        session: widget.session,
+        communityRepository: widget.communityRepository,
+        onLoginRequired: widget.onLoginRequired,
+        onSavedNumbersPressed: widget.onSavedNumberNotificationPressed,
+        isActive: () => _isCurrentAction(generation, controller),
+      );
     } catch (_) {
       if (_isCurrentAction(generation, controller)) {
         _showMessage('알림 처리에 실패했어요');
@@ -196,36 +206,6 @@ class _NotificationPageState extends State<NotificationPage> {
         setState(() => _openingNotificationId = null);
       }
     }
-  }
-
-  Future<void> _openNotificationTarget(
-    BuildContext context,
-    AppNotification notification,
-  ) async {
-    if (notification.targetType == AppNotificationTargetType.savedNumber) {
-      widget.onSavedNumberNotificationPressed();
-      return;
-    }
-
-    if (notification.targetType != AppNotificationTargetType.communityPost ||
-        notification.targetId == null ||
-        notification.targetId!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('연결 화면은 준비 중이에요'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-      return;
-    }
-
-    await CommunityNavigation.openPost(
-      context,
-      session: widget.session,
-      repository: widget.communityRepository,
-      onLoginRequired: widget.onLoginRequired,
-      postId: notification.targetId!,
-    );
   }
 
   Future<void> _markAllAsRead() async {
