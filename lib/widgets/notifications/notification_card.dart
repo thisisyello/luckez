@@ -8,10 +8,14 @@ class NotificationCard extends StatelessWidget {
     super.key,
     required this.notification,
     required this.onTap,
+    this.enabled = true,
+    this.isLoading = false,
   });
 
   final AppNotification notification;
   final VoidCallback onTap;
+  final bool enabled;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +25,7 @@ class NotificationCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
+        onTap: enabled && !isLoading ? onTap : null,
         child: AppCard(
           showShadow: false,
           backgroundColor:
@@ -37,11 +41,15 @@ class NotificationCard extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: mainColor.withValues(alpha: isUnread ? 0.14 : 0.08),
                 ),
-                child: Icon(
-                  _iconForType(notification.type),
-                  color: mainColor,
-                  size: 18,
-                ),
+                child: isLoading
+                    ? const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(
+                        _iconForType(notification.type),
+                        color: mainColor,
+                        size: 18,
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
