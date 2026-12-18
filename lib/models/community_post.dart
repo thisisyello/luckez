@@ -10,6 +10,7 @@ class CommunityPost {
     required this.commentCount,
     required this.likeCount,
     required this.createdAt,
+    this.viewCount = 0,
     this.updatedAt,
     this.deletedAt,
   });
@@ -23,6 +24,7 @@ class CommunityPost {
       authorName: map['authorName'] as String? ?? '익명',
       commentCount: map['commentCount'] as int? ?? 0,
       likeCount: map['likeCount'] as int? ?? 0,
+      viewCount: map['viewCount'] as int? ?? 0,
       createdAt: _dateTimeFromMapValue(map['createdAt']) ?? DateTime.now(),
       updatedAt: _dateTimeFromMapValue(map['updatedAt']),
       deletedAt: _dateTimeFromMapValue(map['deletedAt']),
@@ -36,6 +38,7 @@ class CommunityPost {
   final String authorName;
   final int commentCount;
   final int likeCount;
+  final int viewCount;
   final DateTime createdAt;
   final DateTime? updatedAt;
   final DateTime? deletedAt;
@@ -53,6 +56,7 @@ class CommunityPost {
       authorName: authorName,
       commentCount: commentCount,
       likeCount: likeCount,
+      viewCount: viewCount,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt,
