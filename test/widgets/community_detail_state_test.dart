@@ -67,6 +67,7 @@ void main() {
     await tester.tap(find.text('좋아요 0'));
     await tester.pumpAndSettle();
     expect(repository.likeWrites, 1);
+    expect(repository.viewWrites, 1);
     expect(repository.commentWatches, 1);
     expect(repository.likeWatches, 1);
     expect(find.text('좋아요 1'), findsOneWidget);
@@ -87,6 +88,7 @@ void main() {
     await tester.tap(find.text('등록'));
     await tester.pump();
     expect(repository.commentWrites, 1);
+    expect(repository.viewWrites, 1);
     expect(repository.commentWatches, 1);
     expect(repository.likeWatches, 1);
     expect(find.byType(TextField), findsOneWidget);
@@ -109,6 +111,7 @@ void main() {
     expect(repository.likeWatches, 1);
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty);
+    expect(repository.viewWrites, 1);
     expect(position.pixels, closeTo(offset, 0.01));
     expect(tester.takeException(), isNull);
   });
@@ -142,6 +145,12 @@ class _TestRepository implements CommunityRepository {
   int likeWatches = 0;
   int commentWrites = 0;
   int likeWrites = 0;
+  int viewWrites = 0;
+
+  @override
+  Future<void> incrementPostViewCount(String postId) async {
+    viewWrites++;
+  }
 
   @override
   Stream<List<CommunityComment>> watchComments(String postId) {

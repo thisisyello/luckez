@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:luckez/models/community_comment.dart';
 import 'package:luckez/models/community_post.dart';
@@ -78,6 +80,7 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
   late Stream<bool> _isLikedStream;
   final _pendingActions = <String>{};
   int _operationGeneration = 0;
+  int _viewEntryGeneration = 0;
 
   bool _isPending(String key) => _pendingActions.contains(key);
 
@@ -124,6 +127,31 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
     _likeCount = widget.post.likeCount;
     _commentsStream = widget.communityRepository.watchComments(_post.id);
     _watchPostLike();
+    _scheduleViewCount();
+  }
+
+  void _scheduleViewCount() {
+    final generation = ++_viewEntryGeneration;
+    // 리빌드가 아니라 상세 화면이 처음 표시된 시점에만 집계합니다.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          generation != _viewEntryGeneration ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      unawaited(_recordView());
+    });
+  }
+
+  Future<void> _recordView() async {
+    if (_post.isDeleted || widget.session.value.userId == _post.authorId) {
+      return;
+    }
+    try {
+      await widget.communityRepository.incrementPostViewCount(_post.id);
+    } catch (_) {
+      // 조회수 저장 실패는 본문 표시나 다른 사용자 작업을 막지 않습니다.
+    }
   }
 
   void _watchPostLike() {
@@ -149,6 +177,7 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
     if (postChanged || userChanged) _commentController.clear();
     if (postChanged) {
       _post = widget.post;
+      _scheduleViewCount();
     }
     if (postChanged || repositoryChanged) {
       _commentsStream = widget.communityRepository.watchComments(_post.id);
