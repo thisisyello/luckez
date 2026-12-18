@@ -263,27 +263,56 @@ class _CommunityPostCardState extends State<_CommunityPostCard> {
                       ),
                     ),
                   ),
-                  StreamBuilder<bool>(
-                    stream: _isLikedStream,
-                    initialData: false,
-                    builder: (context, snapshot) {
-                      final isLiked = snapshot.data ?? false;
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 10,
+                        runSpacing: 6,
+                        children: [
+                          StreamBuilder<bool>(
+                            stream: _isLikedStream,
+                            initialData: false,
+                            builder: (context, snapshot) {
+                              final isLiked = snapshot.data ?? false;
 
-                      return _PostCountButton(
-                        icon: isLiked ? Icons.favorite : Icons.favorite_border,
-                        color: isLiked ? mainColor : greyColor,
-                        count: widget.post.likeCount,
-                        isLoading: _isLiking,
-                        onPressed: _isLiking ? null : _toggleLike,
-                      );
-                    },
-                  ),
-                  const SizedBox(width: 10),
-                  _PostCountButton(
-                    icon: Icons.mode_comment_outlined,
-                    color: greyColor,
-                    count: widget.post.commentCount,
-                    onPressed: null,
+                              return _PostCountButton(
+                                icon: isLiked
+                                    ? Icons.favorite
+                                    : Icons.favorite_border,
+                                color: isLiked ? mainColor : greyColor,
+                                count: widget.post.likeCount,
+                                isLoading: _isLiking,
+                                onPressed: _isLiking ? null : _toggleLike,
+                              );
+                            },
+                          ),
+                          _PostCountButton(
+                            icon: Icons.mode_comment_outlined,
+                            color: greyColor,
+                            count: widget.post.commentCount,
+                            onPressed: null,
+                          ),
+                          Tooltip(
+                            message: '조회수',
+                            child: Semantics(
+                              label: '조회수 ${widget.post.viewCount}',
+                              excludeSemantics: true,
+                              child: _PostCountButton(
+                                icon: Icons.visibility_outlined,
+                                color: greyColor,
+                                count: widget.post.viewCount,
+                                onPressed: null,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -388,14 +417,17 @@ class _PostCountButton extends StatelessWidget {
                     ? CircularProgressIndicator(strokeWidth: 2, color: color)
                     : Icon(icon, size: 15, color: color)),
             const SizedBox(width: 4),
-            Text(
+            Flexible(
+                child: Text(
               '$count',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),
-            ),
+            )),
           ],
         ),
       ),

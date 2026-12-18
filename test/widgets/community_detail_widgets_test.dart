@@ -46,6 +46,7 @@ void main() {
       formattedDate: '2026.01.01 12:00',
       isLikedStream: Stream.value(true),
       likeCount: 3,
+      viewCount: 15,
       onToggleLike: (value) async {
         wasLiked = value;
       },
@@ -56,6 +57,7 @@ void main() {
     expect(find.text('Author'), findsOneWidget);
     expect(find.text('2026.01.01 12:00'), findsOneWidget);
     expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.text('조회 15'), findsOneWidget);
     await tester.tap(find.text('좋아요 3'));
     expect(wasLiked, isTrue);
   });

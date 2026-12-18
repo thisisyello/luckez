@@ -76,6 +76,7 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
   final _commentController = TextEditingController();
   late CommunityPost _post;
   late int _likeCount;
+  late int _viewCount;
   late Stream<List<CommunityComment>> _commentsStream;
   late Stream<bool> _isLikedStream;
   final _pendingActions = <String>{};
@@ -125,6 +126,7 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
     super.initState();
     _post = widget.post;
     _likeCount = widget.post.likeCount;
+    _viewCount = widget.post.viewCount;
     _commentsStream = widget.communityRepository.watchComments(_post.id);
     _watchPostLike();
     _scheduleViewCount();
@@ -147,8 +149,15 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
     if (_post.isDeleted || widget.session.value.userId == _post.authorId) {
       return;
     }
+    final generation = _viewEntryGeneration;
+    final repository = widget.communityRepository;
     try {
-      await widget.communityRepository.incrementPostViewCount(_post.id);
+      await repository.incrementPostViewCount(_post.id);
+      if (mounted &&
+          generation == _viewEntryGeneration &&
+          identical(repository, widget.communityRepository)) {
+        setState(() => _viewCount++);
+      }
     } catch (_) {
       // 조회수 저장 실패는 본문 표시나 다른 사용자 작업을 막지 않습니다.
     }
@@ -177,6 +186,7 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
     if (postChanged || userChanged) _commentController.clear();
     if (postChanged) {
       _post = widget.post;
+      _viewCount = widget.post.viewCount;
       _scheduleViewCount();
     }
     if (postChanged || repositoryChanged) {
@@ -246,6 +256,7 @@ class _CommunityPostDetailPageState extends State<_CommunityPostDetailContent> {
                 formattedDate: _formatFullDate(_post.createdAt),
                 isLikedStream: _isLikedStream,
                 likeCount: _likeCount,
+                viewCount: _viewCount,
                 onToggleLike: _toggleLike,
                 isTogglingLike: _isPending('like'),
                 enabled: !_isPending('post-delete'),

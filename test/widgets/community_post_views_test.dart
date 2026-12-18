@@ -23,6 +23,7 @@ void main() {
         authorName: '작성자',
         commentCount: 0,
         likeCount: 0,
+        viewCount: 15,
         createdAt: DateTime(2026, 12, 18),
         deletedAt: deleted ? DateTime(2026, 12, 18) : null,
       );
@@ -44,6 +45,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: detail()));
     await tester.pumpAndSettle();
     expect(repository.views, ['post']);
+    expect(find.text('조회 16'), findsOneWidget);
     await tester.pumpWidget(MaterialApp(home: detail()));
     session.value = const SessionState(userId: 'another');
     await tester.pumpAndSettle();
@@ -63,6 +65,7 @@ void main() {
     session.value = const SessionState();
     await tester.pumpAndSettle();
     expect(repository.views, isEmpty);
+    expect(find.text('조회 15'), findsOneWidget);
   });
 
   testWidgets('삭제된 글은 집계하지 않는다', (tester) async {
@@ -110,6 +113,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: detail()));
     await tester.pumpAndSettle();
     expect(find.text('본문'), findsOneWidget);
+    expect(find.text('조회 15'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(MaterialApp(home: detail()));
     await tester.pumpAndSettle();
@@ -126,6 +130,31 @@ void main() {
     pending.complete();
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('조회수는 저장 성공 후에만 표시를 증가시킨다', (tester) async {
+    final pending = Completer<void>();
+    repository.pending = pending;
+    await tester.pumpWidget(MaterialApp(home: detail()));
+    expect(find.text('조회 15'), findsOneWidget);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('조회 16'), findsOneWidget);
+    await tester.pumpWidget(MaterialApp(home: detail()));
+    await tester.pumpAndSettle();
+    expect(find.text('조회 16'), findsOneWidget);
+  });
+
+  testWidgets('이전 게시글의 늦은 저장 완료는 새 글의 조회수에 더하지 않는다', (tester) async {
+    final pending = Completer<void>();
+    repository.pending = pending;
+    await tester.pumpWidget(MaterialApp(home: detail()));
+    await tester.pumpWidget(MaterialApp(home: detail(id: 'other')));
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(repository.views, ['post', 'other']);
+    expect(find.text('조회 16'), findsOneWidget);
+    expect(find.text('조회 17'), findsNothing);
   });
 }
 

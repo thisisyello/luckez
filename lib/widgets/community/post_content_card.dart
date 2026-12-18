@@ -10,6 +10,7 @@ class PostContentCard extends StatelessWidget {
     required this.formattedDate,
     required this.isLikedStream,
     required this.likeCount,
+    required this.viewCount,
     required this.onToggleLike,
     this.isTogglingLike = false,
     this.enabled = true,
@@ -19,6 +20,7 @@ class PostContentCard extends StatelessWidget {
   final String formattedDate;
   final Stream<bool> isLikedStream;
   final int likeCount;
+  final int viewCount;
   final Future<void> Function(bool isLiked) onToggleLike;
   final bool isTogglingLike;
   final bool enabled;
@@ -78,24 +80,40 @@ class PostContentCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          StreamBuilder<bool>(
-            stream: isLikedStream,
-            initialData: false,
-            builder: (context, snapshot) {
-              final isLiked = snapshot.data ?? false;
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                  child: StreamBuilder<bool>(
+                stream: isLikedStream,
+                initialData: false,
+                builder: (context, snapshot) {
+                  final isLiked = snapshot.data ?? false;
 
-              return Align(
-                alignment: Alignment.centerLeft,
-                child: _PostLikeButton(
-                  isLiked: isLiked,
-                  likeCount: likeCount,
-                  isLoading: isTogglingLike,
-                  onPressed: isTogglingLike || !enabled
-                      ? null
-                      : () => onToggleLike(isLiked),
+                  return _PostLikeButton(
+                    isLiked: isLiked,
+                    likeCount: likeCount,
+                    isLoading: isTogglingLike,
+                    onPressed: isTogglingLike || !enabled
+                        ? null
+                        : () => onToggleLike(isLiked),
+                  );
+                },
+              )),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  '조회 $viewCount',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: greyColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              );
-            },
+              ),
+            ],
           ),
         ],
       ),
