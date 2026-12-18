@@ -31,6 +31,7 @@ class CommunityRepository {
       'authorName': authorName,
       'commentCount': 0,
       'likeCount': 0,
+      'viewCount': 0,
       'createdAt': now,
       'updatedAt': now,
       'deletedAt': null,
@@ -41,6 +42,12 @@ class CommunityRepository {
     return _postsCollection().doc(postId).update({
       'deletedAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> incrementPostViewCount(String postId) {
+    return _postsCollection().doc(postId).update({
+      'viewCount': FieldValue.increment(1),
     });
   }
 
